@@ -60,6 +60,7 @@ fi
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
 if [ ! -f "$HOME/.ssh/patitas" ]; then ssh-keygen -q -t ed25519 -N "" -C "cpanel-patitasacasa" -f "$HOME/.ssh/patitas"; fi
 if [ -f "$HOME/.ssh/patitas" ]; then
+  cp -f "$HOME/.ssh/patitas.pub" storage/CLAVE-GITHUB.txt
   git config core.sshCommand "ssh -i $HOME/.ssh/patitas -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 fi
 

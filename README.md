@@ -24,4 +24,4 @@ PHP 8, MySQL (ou SQLite), sans dépendance à installer. Le site public est dans
 
 En local : `php -S localhost:8000 -t public public/index.php`
 
-Le logo se régénère avec `marca/make_logo.py` et `marca/assets.py`.
+Le logo se régénère avec `marca/make_logo.py` et `marca/assets.py`, les visuels des stores (`imagesapps/`) avec `marca/tiendas.py`.
