@@ -2,6 +2,7 @@
   'use strict';
   const $ = (s, d = document) => d.querySelector(s), $$ = (s, d = document) => [...d.querySelectorAll(s)];
   const BASE = document.body.dataset.base;
+  document.documentElement.classList.add('js');
   const CACERES = [39.4745, -6.3712], PROVINCIA = [[38.95, -7.6], [40.55, -4.9]];
   const el = (t, p = {}, ...h) => { const n = Object.assign(document.createElement(t), p); n.append(...h); return n; };
   const leer = (id) => { const n = document.getElementById(id); return n ? JSON.parse(n.textContent) : null; };
