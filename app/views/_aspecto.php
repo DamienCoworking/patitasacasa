@@ -1,0 +1,6 @@
+<?= vista('_colores', compact('v')) ?>
+<?= vista('_opciones', ['nombre' => 'tamano', 'rotulo' => 'Tamaño', 'lista' => TAMANOS, 'v' => $v, 'errores' => $errores]) ?>
+<?= vista('_opciones', ['nombre' => 'sexo', 'rotulo' => 'Sexo', 'lista' => SEXOS, 'v' => $v, 'errores' => $errores]) ?>
+<?= vista('_texto', ['n' => 'raza', 'rotulo' => 'Raza', 'ayuda' => 'Si es mestizo o no la sabes, pon a qué se parece.', 'v' => $v, 'errores' => $errores, 'atrs' => 'maxlength="80" list="razas" autocomplete="off"']) ?>
+<datalist id="razas"><?php foreach (['Mestizo', 'Podenco', 'Galgo', 'Mastín', 'Pastor alemán', 'Labrador', 'Golden retriever', 'Bodeguero', 'Yorkshire', 'Chihuahua', 'Border collie', 'Pastor belga malinois', 'Beagle', 'Pitbull', 'American staffordshire', 'Bóxer', 'Caniche', 'Bichón maltés', 'Cocker', 'Husky siberiano', 'Braco', 'Pointer', 'Ratonero', 'Teckel', 'Común europeo', 'Siamés', 'Persa', 'Maine coon', 'Ninfa', 'Periquito', 'Agaporni', 'Canario', 'Loro yaco'] as $z): ?><option value="<?= e($z) ?>"><?php endforeach ?></datalist>
+<?= vista('_texto', ['n' => 'collar', 'rotulo' => 'Collar, arnés o chapa', 'v' => $v, 'errores' => $errores, 'atrs' => 'maxlength="160" placeholder="Por ejemplo: collar rojo sin chapa"']) ?>

@@ -36,7 +36,7 @@ if [ -d public ]; then
   cp -f public/uploads/.htaccess "$DESTINO/uploads/.htaccess"
   # Se conservan las líneas que añade cPanel para elegir la versión de PHP
   CP="$(sed -n '/# php -- BEGIN cPanel/,/# php -- END cPanel/p' "$DESTINO/.htaccess" 2>/dev/null)"
-  { cat public/.htaccess; [ -n "$CP" ] && printf '\n%s\n' "$CP"; } > storage/htaccess.nuevo && mv -f storage/htaccess.nuevo "$DESTINO/.htaccess"
+  { cat public/.htaccess; if [ -n "$CP" ]; then printf '\n%s\n' "$CP"; fi; } > storage/htaccess.nuevo && mv -f storage/htaccess.nuevo "$DESTINO/.htaccess"
   printf "<?php return '%s';\n" "$RAIZ" > "$DESTINO/.raiz.php"
 fi
 
@@ -68,6 +68,11 @@ if command -v crontab >/dev/null && ! crontab -l 2>/dev/null | grep -q "$RAIZ/bi
   { crontab -l 2>/dev/null; echo "*/5 * * * * /bin/bash $RAIZ/bin/actualizar.sh >/dev/null 2>&1"; echo "*/10 * * * * $PHP $RAIZ/bin/tareas.php >/dev/null 2>&1"; } | crontab - && echo "Tareas programadas puestas"
 fi
 
-# 7. Tablas y datos iniciales
+# 7. Certificado HTTPS: se pide una vez al día mientras el dominio no tenga uno válido
+if command -v uapi >/dev/null && ! curl -sf -m 15 -o /dev/null "https://$DOMINIO/assets/img/favicon-32.png" && [ "$(cat storage/https-pedido 2>/dev/null)" != "$(date +%F)" ]; then
+  uapi SSL start_autossl_check >/dev/null 2>&1 && date +%F > storage/https-pedido && echo "Certificado HTTPS pedido (AutoSSL)"
+fi
+
+# 8. Tablas y datos iniciales
 [ -f bin/tareas.php ] && $PHP bin/tareas.php --preparar
 echo "Listo"

@@ -1,0 +1,2 @@
+<div class="campo marca-campo<?= isset($errores['acepto']) ? ' con-error' : '' ?>"><label><input type="checkbox" name="acepto" value="1"<?= !empty($v['acepto']) ? ' checked' : '' ?> required><span>He leído y acepto la <a href="<?= url('/privacidad') ?>" target="_blank">política de privacidad</a>.</span></label>
+<?php if (isset($errores['acepto'])): ?><p class="error"><?= e($errores['acepto']) ?></p><?php endif ?></div>

@@ -1,0 +1,9 @@
+<div class="ancho estrecho bloque"><p class="tenue"><?= e(TIPOS_REFUGIO[$r['tipo']] ?? 'Protectora') ?></p><h1><?= e($r['nombre']) ?></h1>
+  <p class="donde"><?= icono('mapa') ?><span><?= e(implode(', ', array_filter([$r['direccion'], trim($r['cp'] . ' ' . $r['municipio'])]))) ?><?= $r['exacta'] ? '' : ' (ubicación aproximada)' ?></span></p>
+  <?= vista('_llamar', ['r' => $r]) ?>
+  <?php if ($r['aviso']): ?><p class="ojo"><?= e($r['aviso']) ?></p><?php endif ?><?php if (!$r['confirmado']): ?><p class="tenue">Datos sin confirmar por la asociación. Llama antes de desplazarte.</p><?php endif ?>
+  <?php if ($r['horario']): ?><h2>Horario</h2><p><?= parrafos($r['horario']) ?></p><?php endif ?>
+  <?php if ($r['descripcion']): ?><h2>Quiénes son</h2><p><?= parrafos($r['descripcion']) ?></p><?php endif ?>
+  <p class="enlaces"><?php foreach (['tel2' => 'tel', 'email' => 'correo', 'web' => 'web', 'instagram' => 'web', 'facebook' => 'web'] as $k => $ic): if (!$r[$k]) continue; $h = $k === 'tel2' ? 'tel:+' . tel_internacional($r[$k]) : ($k === 'email' ? "mailto:$r[$k]" : $r[$k]); ?><a href="<?= e($h) ?>" rel="noopener"><?= icono($ic) ?><?= e($k === 'tel2' ? tel_bonito($r[$k]) : ($k === 'email' ? $r[$k] : ['web' => 'Página web', 'instagram' => 'Instagram', 'facebook' => 'Facebook'][$k])) ?></a><?php endforeach ?></p>
+  <?php if ($r['lat']): ?><div class="mapa mapa-medio" data-mapa-refugios></div><?= datos_js('puntos-refugios', [['lat' => (float) $r['lat'], 'lng' => (float) $r['lng'], 't' => $r['nombre'], 's' => $r['municipio'], 'u' => null]]) ?><?php endif ?></div>
+<?php if ($lista): ?><section class="franja"><div class="ancho bloque"><h2>Buscan casa</h2><div class="rejilla"><?php foreach ($lista as $a) echo vista('_tarjeta_adopcion', ['a' => $a]) ?></div></div></section><?php endif ?>

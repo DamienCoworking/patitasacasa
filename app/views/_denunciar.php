@@ -1,0 +1,4 @@
+<details class="denunciar"><summary><?= icono('bandera') ?>Hay algo raro en esta página</summary>
+<form method="post" action="<?= url('/denunciar') ?>" class="formulario"><?= campos_ocultos() ?><input type="hidden" name="de" value="<?= e($de) ?>"><input type="hidden" name="de_id" value="<?= (int) $id ?>">
+<div class="campo"><label for="motivo">¿Qué ocurre?</label><select id="motivo" name="motivo"><option value="falso">Es falso o un engaño</option><option value="venta">Es una venta o un criadero</option><option value="datos">Muestra datos personales</option><option value="ofensivo">Es ofensivo</option><option value="otro">Otra cosa</option></select></div>
+<?= vista('_texto', ['pre' => 'd', 'n' => 'texto', 'rotulo' => 'Cuéntanos más (opcional)', 'area' => 2, 'v' => [], 'errores' => [], 'atrs' => 'maxlength="500"']) ?><button class="boton chico claro">Enviar</button></form></details>

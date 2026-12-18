@@ -1,0 +1,1 @@
+<div class="ancho estrecho bloque"><h1>Mis avisos</h1><p class="entrada">Los que has publicado desde este móvil u ordenador.</p><div data-mis-avisos data-ruta="<?= e(url('/gestionar/')) ?>"><p class="vacio">No hay ninguno guardado aquí. Si publicaste desde otro aparato, abre el enlace que te enviamos por correo.</p></div></div>

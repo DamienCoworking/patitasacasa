@@ -1,0 +1,1 @@
+<div class="ancho estrecho bloque"><h1>Dejar de recibir avisos</h1><p>Vas a borrar la alerta de <strong><?= e($a['direccion']) ?></strong>.</p><form method="post" action="<?= url('/alertas/baja/' . $a['ficha']) ?>"><?= campos_ocultos() ?><button class="boton">Borrar la alerta</button></form></div>

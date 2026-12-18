@@ -1,0 +1,38 @@
+<?php $p = $a['tipo'] === 'perdido'; $r = url_abs(aviso_ruta($a)); $g = url(aviso_gestion($a));
+$boton = fn(string $acc, string $t, string $c = 'claro', string $pre = '', array $mas = []) => '<form method="post" action="' . e($g) . '"' . ($pre ? ' data-confirmar="' . e($pre) . '"' : '') . '>' . campos_ocultos() . '<input type="hidden" name="accion" value="' . $acc . '">' . implode('', array_map(fn($k, $x) => '<input type="hidden" name="' . $k . '" value="' . e($x) . '">', array_keys($mas), $mas)) . '<button class="boton ' . $c . '">' . $t . '</button></form>';
+?>
+<div class="ancho estrecho bloque" data-guardar-aviso='<?= e(json_encode(['c' => $a['codigo'], 'f' => $a['ficha'], 't' => aviso_titulo($a), 'p' => TIPOS[$a['tipo']]['uno'], 'd' => $a['direccion']], JSON_UNESCAPED_UNICODE)) ?>'>
+<?php if ($nuevo): ?>
+  <h1>Publicado. Ahora, que lo vea todo el mundo.</h1>
+  <p class="entrada">Compártelo en los grupos del barrio y del pueblo: es lo que más animales devuelve a casa.</p>
+  <p class="acciones"><a class="boton grande" href="https://wa.me/?text=<?= rawurlencode(aviso_frase($a) . ". Ayúdanos a difundirlo: $r") ?>" rel="noopener"><?= icono('chat') ?>Enviar por WhatsApp</a><button type="button" class="boton claro" data-compartir="<?= e(aviso_frase($a)) ?>" data-url="<?= e($r) ?>"><?= icono('compartir') ?>Compartir</button><a class="boton claro" href="<?= url(aviso_ruta($a) . '/cartel') ?>" target="_blank"><?= icono('imprimir') ?>Cartel para imprimir</a></p>
+  <p class="nota-guardar"><?= $a['email'] ? 'Te hemos enviado a ' . e($a['email']) . ' el enlace para volver a esta página.' : 'Guarda esta página: es la única forma de cambiar el aviso. También queda en «Mis avisos» de este móvil.' ?></p>
+  <?php if ($p): ?><div class="legal-corto"><h2>Haz también esto hoy</h2><ul class="pasos-cortos"><li>Avisa a la Policía Local o a la Guardia Civil. La ley obliga a comunicar la pérdida en un máximo de 48 horas.</li><li>Pide a tu veterinario que lo marque como perdido en el registro de microchips (RIACE).</li><li>Llama a los refugios cercanos, aquí abajo los tienes.</li></ul><p><a href="<?= url('/que-hacer#perdido') ?>">Ver todos los pasos</a></p></div><?php endif ?>
+<?php else: ?>
+  <h1><?= e(aviso_titulo($a)) ?></h1><p class="entrada"><?= ['activo' => 'El aviso se está mostrando.', 'reunido' => 'Este animal ya está en casa.', 'cerrado' => 'El aviso está cerrado y no se ve.', 'oculto' => 'La administración ha ocultado este aviso. Escríbenos si crees que es un error.'][$a['estado']] ?> Tiene <?= plural((int) $a['visitas'], 'visita', 'visitas') ?>.</p>
+<?php endif ?>
+  <p><a href="<?= url(aviso_ruta($a)) ?>">Ver el aviso como lo ven los demás</a></p>
+  <?php if ($a['estado'] === 'activo'): ?><div class="caja-accion"><h2><?= $p ? '¿Ha vuelto?' : '¿Ya está con su familia?' ?></h2><?= $boton('reunido', icono('bien') . ($p ? 'Sí, ya está en casa' : 'Sí, ya está en casa'), 'verde') ?></div>
+  <?php elseif ($a['estado'] !== 'oculto'): ?><div class="caja-accion"><h2>¿Hace falta otra vez?</h2><?= $boton('renovar', 'Volver a publicarlo', '') ?></div><?php endif ?>
+</div>
+<?php if ($parecidos): ?><section class="franja"><div class="ancho bloque"><h2><?= $p ? 'Se parecen al tuyo. Míralos bien.' : 'Se buscan animales parecidos' ?></h2><div class="rejilla"><?php foreach ($parecidos as $x) echo vista('_tarjeta', ['a' => $x]) ?></div></div></section><?php endif ?>
+<?php if ($nuevo || !$p): ?><section class="ancho bloque"><h2><?= $p ? 'Refugios a los que llamar' : 'Si no puedes quedártelo, llama a un refugio' ?></h2><div class="refugios"><?php foreach ($cerca as $x) echo vista('_refugio', ['r' => $x]) ?></div><p><a href="<?= url('/refugios?lat=' . $a['lat'] . '&lng=' . $a['lng']) ?>">Ver todos los refugios por distancia</a></p></section><?php endif ?>
+<?php if ($pistas || $mensajes): ?><section class="ancho estrecho bloque"><h2>Pistas y mensajes</h2>
+  <?php foreach ($pistas as $x): ?><div class="recado"><?php if ($x['foto']): ?><a href="<?= e(foto_url($x['foto'])) ?>"><img src="<?= e(foto_url($x['foto'], true)) ?>" alt="" width="96" height="96"></a><?php endif ?><div><strong><?= e($x['direccion']) ?></strong><span class="tenue"><?= fecha($x['fecha'], true) ?></span><p><?= parrafos($x['comentario']) ?></p><?php if ($x['contacto']): ?><p>Contacto: <?= e($x['contacto']) ?></p><?php endif ?><?= $boton('pista', 'No es él, quitar', 'chico claro', '¿Quitar esta pista del mapa?', ['pista' => $x['id']]) ?></div></div><?php endforeach ?>
+  <?php foreach ($mensajes as $x): ?><div class="recado"><div><strong><?= e($x['nombre']) ?></strong><span class="tenue"><?= fecha($x['creado'], true) ?></span><p><?= parrafos($x['texto']) ?></p><p><?php if ($x['tel']): ?><a href="tel:+<?= e(tel_internacional($x['tel'])) ?>"><?= e(tel_bonito($x['tel'])) ?></a> <?php endif ?><?php if ($x['email']): ?><a href="mailto:<?= e($x['email']) ?>"><?= e($x['email']) ?></a><?php endif ?></p></div></div><?php endforeach ?>
+</section><?php endif ?>
+<section class="ancho estrecho bloque"><details class="plegado"<?= $errores ? ' open' : '' ?>><summary>Corregir el aviso o añadir fotos</summary>
+  <div class="miniaturas fijas"><?php foreach ($fotos as $f): ?><figure><img src="<?= e(foto_url($f['archivo'], true)) ?>" alt="" width="96" height="96"><?= $boton('foto', 'Quitar', 'chico claro', '¿Quitar esta foto?', ['foto' => $f['id']]) ?></figure><?php endforeach ?></div>
+  <form class="formulario" method="post" enctype="multipart/form-data" action="<?= e($g) ?>" data-formulario novalidate><?= vista('_errores', compact('errores')) ?><?= campos_ocultos() ?><input type="hidden" name="accion" value="guardar">
+    <?= vista('_fotos', ['errores' => $errores, 'max' => max(1, 5 - count($fotos)), 'etiqueta' => 'Añadir fotos']) ?>
+    <?= vista('_lugar', ['v' => $v, 'errores' => $errores]) ?>
+    <?= vista('_texto', ['n' => 'fecha', 'rotulo' => 'Día y hora', 'tipo' => 'datetime-local', 'v' => ['fecha' => date('Y-m-d\TH:i', strtotime((string) $v['fecha']))], 'errores' => $errores]) ?>
+    <?= vista('_especie', compact('v', 'errores')) ?><?php if ($p) echo vista('_texto', ['n' => 'nombre', 'rotulo' => 'Cómo se llama', 'v' => $v, 'errores' => $errores]) ?><?= vista('_aspecto', compact('v', 'errores')) ?>
+    <?= vista('_opciones', ['nombre' => 'chip', 'rotulo' => 'Microchip', 'lista' => ['si' => 'Sí', 'no' => 'No', 'nose' => 'No lo sé'], 'v' => $v, 'errores' => $errores]) ?>
+    <?= vista('_texto', ['n' => 'descripcion', 'rotulo' => 'Descripción', 'area' => 4, 'v' => $v, 'errores' => $errores]) ?>
+    <div class="campo marca-campo"><label><input type="checkbox" name="recompensa" value="1"<?= !empty($v['recompensa']) ? ' checked' : '' ?>><span>Ofrezco recompensa</span></label><label><input type="checkbox" name="herido" value="1"<?= !empty($v['herido']) ? ' checked' : '' ?>><span>Parece herido o enfermo</span></label></div>
+    <?php foreach ([['contacto', 'Tu nombre', 'text'], ['email', 'Correo', 'email'], ['tel', 'Teléfono', 'tel']] as [$n, $t, $k]) echo vista('_texto', ['n' => $n, 'rotulo' => $t, 'tipo' => $k, 'v' => $v, 'errores' => $errores]) ?>
+    <div class="campo marca-campo"><label><input type="checkbox" name="ver_tel" value="1"<?= !empty($v['ver_tel']) ? ' checked' : '' ?>><span>Mostrar mi teléfono en el aviso</span></label></div>
+    <div class="enviar"><button class="boton">Guardar cambios</button></div></form>
+</details>
+<div class="acciones fin"><?php if ($a['estado'] === 'activo') echo $boton('renovar', 'Subirlo arriba otra vez') . $boton('cerrar', 'Cerrar el aviso', 'claro', '¿Cerrar el aviso? Dejará de verse.') ?><?= $boton('borrar', 'Eliminar todo', 'rojo', '¿Eliminar el aviso, las fotos y tus datos? No se puede deshacer.') ?></div></section>

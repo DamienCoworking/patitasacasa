@@ -1,0 +1,1 @@
+<div class="ancho estrecho bloque vacio"><img src="<?= recurso('img/trio.svg') ?>" alt="" width="220" height="105"><h1><?= e($titulo) ?></h1><p><?= e($texto ?? 'La página no existe o el aviso ya se ha cerrado.') ?></p><p class="acciones centro"><a class="boton" href="<?= url('/avisos') ?>">Ver los avisos</a><a class="boton claro" href="<?= url('/') ?>">Ir al inicio</a></p></div>

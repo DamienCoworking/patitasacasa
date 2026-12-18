@@ -1,0 +1,7 @@
+<div class="ancho bloque"><h1>Refugios y protectoras</h1><p class="entrada">Escribe dónde estás y los ordenamos por distancia.</p>
+  <form class="filtros" method="get" action="<?= url('/refugios') ?>" data-filtros data-directo><div class="buscador" data-lugar-filtro><?= icono('mapa') ?><input type="text" name="lugar" value="<?= e($lugar) ?>" placeholder="Calle o pueblo" aria-label="Dónde estás" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug-ref"><ul id="sug-ref" role="listbox" hidden></ul><input type="hidden" name="lat"><input type="hidden" name="lng"><button type="button" class="solo-icono" data-aqui aria-label="Usar mi ubicación"><?= icono('punto') ?></button></div><button type="button" class="boton" data-aqui><?= icono('punto') ?>Los más cercanos a mí</button></form>
+  <p class="urgencia"><?= icono('alerta') ?><span>Animal herido o en la carretera: <a href="tel:112">112</a>. Maltrato o abandono: Guardia Civil, <a href="tel:062">062</a>.</span></p>
+  <div class="lista-mapa"><div class="refugios"><?php foreach ($lista as $r) echo vista('_refugio', ['r' => $r]) ?></div>
+  <div class="mapa mapa-lado" data-mapa-refugios></div></div>
+  <?= datos_js('puntos-refugios', array_values(array_map(fn($r) => ['lat' => (float) $r['lat'], 'lng' => (float) $r['lng'], 't' => $r['nombre'], 's' => $r['municipio'], 'u' => url("/refugio/$r[slug]")], array_filter($lista, fn($r) => $r['lat'])))) ?>
+  <p>¿Falta alguno o hay un dato mal? <a href="<?= url('/colaborar') ?>">Dínoslo</a>.</p></div>

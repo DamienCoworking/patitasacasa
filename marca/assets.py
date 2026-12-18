@@ -1,6 +1,6 @@
 from make_logo import *
 import subprocess,os
-O='/home/claude/patitasacasa/public/assets/img/'; os.makedirs(O,exist_ok=True)
+O='../public/assets/img/'; os.makedirs(O,exist_ok=True)
 def rabbit(tx=0,ty=0,sc=1):
     s=f'<g transform="translate({tx} {ty}) scale({sc})">'
     s+='<path fill="#C9A585" d="M-52-120c-22-50-20-104 4-108 24-3 40 46 38 100zM52-120c22-50 20-104-4-108-24-3-40 46-38 100z"/><path fill="#E9A7B6" d="M-42-130c-12-36-12-76-1-78 12-1 20 38 18 74zM42-130c12-36 12-76 1-78-12-1-20 38-18 74z"/>'
