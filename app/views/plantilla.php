@@ -42,6 +42,7 @@ $interior = str_starts_with($ruta, '/panel') || str_starts_with($ruta, '/admin')
         <a href="<?= url('/que-hacer') ?>">Qué hacer si lo pierdes o lo encuentras</a>
         <a href="<?= url('/alertas') ?>">Avísame si pasa algo cerca</a>
         <a href="<?= url('/mis-avisos') ?>">Mis avisos</a>
+        <a href="<?= url('/app') ?>">La app para el móvil</a>
         <?php if ($u): ?>
           <?php if ($u['rol'] === 'admin'): ?><a href="<?= url('/admin') ?>">Administración</a><?php endif ?>
           <?php if ($u['refugio_id']): ?><a href="<?= url('/panel') ?>">Panel del refugio</a><?php endif ?>
@@ -54,6 +55,7 @@ $interior = str_starts_with($ruta, '/panel') || str_starts_with($ruta, '/admin')
     </details>
   </div>
 </header>
+<?php if (!$interior && !in_array($vista, ['app', 'publicar', 'instalar', 'entrar', 'clave'], true)): ?><aside class="bajar" data-bajar hidden><img src="<?= recurso('img/icono.svg') ?>" alt="" width="40" height="40"><p><strong>La app de Patitas a Casa</strong><?= app_publicada() ? 'Con notificaciones al momento' : 'Muy pronto, con notificaciones' ?></p><a class="boton chico" href="<?= url('/app') ?>"><?= app_publicada() ? 'Descargar' : 'Ver' ?></a><button type="button" data-cerrar-bajar aria-label="Cerrar"><?= icono('cerrar') ?></button></aside><?php endif ?>
 <?php if ($interior && $u) echo vista('_submenu', ['u' => $u, 'ruta' => $ruta]) ?>
 <main id="contenido">
 <?php foreach (avisos_pendientes() as [$c, $t]): ?><p class="aviso-flash <?= e($c) ?>" role="status"><?= e($t) ?></p><?php endforeach ?>
@@ -64,7 +66,7 @@ $interior = str_starts_with($ruta, '/panel') || str_starts_with($ruta, '/admin')
   <div class="ancho">
     <p><img src="<?= recurso('img/logo.svg') ?>" width="120" height="120" alt="Patitas a Casa, Cáceres" loading="lazy"></p>
     <nav aria-label="Pie de página">
-      <a href="<?= url('/publicar/perdido') ?>">Busco a mi mascota</a><a href="<?= url('/publicar/visto') ?>">He visto un animal suelto</a><a href="<?= url('/publicar/encontrado') ?>">Tengo un animal conmigo</a><a href="<?= url('/alertas') ?>">Alertas por zona</a>
+      <a href="<?= url('/publicar/perdido') ?>">Busco a mi mascota</a><a href="<?= url('/publicar/visto') ?>">He visto un animal suelto</a><a href="<?= url('/publicar/encontrado') ?>">Tengo un animal conmigo</a><a href="<?= url('/alertas') ?>">Alertas por zona</a><a href="<?= url('/app') ?>">La app</a>
     </nav>
     <nav aria-label="Información">
       <a href="<?= url('/que-hacer') ?>">Qué hacer</a><a href="<?= url('/colaborar') ?>">¿Tienes un refugio?</a><a href="<?= url('/privacidad') ?>">Privacidad</a><a href="<?= url('/aviso-legal') ?>">Aviso legal</a>

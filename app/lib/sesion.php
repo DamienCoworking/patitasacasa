@@ -13,15 +13,23 @@ function sesion(): void
     session_set_cookie_params(['lifetime' => 2592000, 'path' => base() . '/', 'secure' => es_https(), 'httponly' => true, 'samesite' => 'Lax']);
     session_start();
 }
+/**
+ * Firma de los formularios: una cookie al azar y su HMAC en el formulario.
+ * No abre sesión, porque cada sesión es un archivo y el alojamiento limita cuántos puede haber.
+ */
 function firma_form(): string
 {
-    sesion();
-    return $_SESSION['firma'] ??= bin2hex(random_bytes(16));
+    $c = (string) ($_COOKIE['patitas_f'] ?? '');
+    if (!preg_match('/^[a-f0-9]{32}$/', $c)) {
+        $c = $_COOKIE['patitas_f'] = bin2hex(random_bytes(16));
+        if (!headers_sent()) setcookie('patitas_f', $c, ['path' => base() . '/', 'secure' => es_https(), 'httponly' => true, 'samesite' => 'Lax']);
+    }
+    return hash_hmac('sha256', "form|$c", (string) config('secreto'));
 }
 function exigir_firma(): void
 {
-    sesion();
-    if (!hash_equals($_SESSION['firma'] ?? '', campo('_f', 64)) || empty($_SESSION['firma'])) {
+    if (empty($_COOKIE['patitas_f']) || !hash_equals(firma_form(), campo('_f', 64))) {
+        if (isset($_SERVER['HTTP_X_FOTO'])) json(['error' => 'La página ha caducado. Recárgala.'], 419);
         pagina('error', ['titulo' => 'La página ha caducado', 'texto' => 'Vuelve atrás, recarga la página y envía de nuevo el formulario. No hemos guardado nada.'], 419);
         exit;
     }
@@ -33,6 +41,10 @@ function avisos_pendientes(): array
     sesion();
     $a = $_SESSION['avisos'] ?? [];
     unset($_SESSION['avisos']);
+    if (!$_SESSION) { // ya no hace falta: se borra el archivo
+        session_destroy();
+        if (!headers_sent()) setcookie('patitas', '', ['expires' => 1, 'path' => base() . '/']);
+    }
     return $a;
 }
 function usuario(): ?array
@@ -52,7 +64,6 @@ function entrar(array $u): void
     sesion();
     session_regenerate_id(true);
     $_SESSION['usuario'] = (int) $u['id'];
-    $_SESSION['firma'] = bin2hex(random_bytes(16));
     actualizar('usuarios', (int) $u['id'], ['ultimo' => ahora()]);
 }
 function salir(): void { sesion(); $_SESSION = []; session_regenerate_id(true); }

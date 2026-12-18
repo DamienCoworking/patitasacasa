@@ -14,7 +14,7 @@ ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 if (is_writable(ALMACEN)) ini_set('error_log', ALMACEN . '/errores.log');
 
-foreach (['config', 'bd', 'utiles', 'geo', 'imagen', 'correo', 'sesion', 'avisos', 'tareas'] as $f) require __DIR__ . "/lib/$f.php";
+foreach (['config', 'bd', 'utiles', 'geo', 'imagen', 'correo', 'sesion', 'persona', 'estadisticas', 'avisos', 'tareas'] as $f) require __DIR__ . "/lib/$f.php";
 
 set_exception_handler(function (Throwable $e): void {
     error_log('[' . date('c') . '] ' . $e->getMessage() . ' en ' . $e->getFile() . ':' . $e->getLine());

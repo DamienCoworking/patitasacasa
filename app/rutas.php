@@ -29,11 +29,19 @@ const RUTAS = [
     'POST /alertas/baja/{f}' => 'h_alerta_baja',
     'GET /que-hacer' => 'p_guia',
     'GET /mis-avisos' => 'p_mis_avisos',
+    'POST /recordarme' => 'h_recordarme',
+    'POST /olvidarme' => 'h_olvidarme',
+    'GET /app' => 'p_app',
+    'GET /app/{tienda}' => 'p_tienda',
+    'GET /compartir/{n}.jpg' => 'x_foto_compartir',
+    'POST /api/foto' => 'api_foto',
+    'POST /hook/github' => 'x_github',
     'GET /privacidad' => 'p_privacidad',
     'GET /aviso-legal' => 'p_legal',
     'GET /sin-conexion' => 'p_sin_conexion',
     'GET /colaborar' => 'p_solicitud',
     'POST /colaborar' => 'h_solicitud',
+    'GET /api/ip' => 'api_ip',
     'GET /api/calles' => 'api_calles',
     'GET /api/punto' => 'api_punto',
     'GET /api/inversa' => 'api_inversa',
@@ -61,6 +69,7 @@ const RUTAS = [
     'GET /panel/mensajes' => 'p_mensajes',
     // administración
     'GET /admin' => 'p_admin',
+    'GET /admin/visitas' => 'p_admin_visitas',
     'GET /admin/avisos' => 'p_admin_avisos',
     'POST /admin/avisos' => 'h_admin_avisos',
     'GET /admin/refugios' => 'p_admin_refugios',
@@ -87,7 +96,7 @@ function despachar(): void
         if ($metodo !== $m) continue;
         $re = '~^' . preg_replace('/\\\\\{(\w+)\\\\\}/', '(?<$1>[\w-]{1,64})', preg_quote($p, '~')) . '$~u';
         if (!preg_match($re, $ruta, $x)) continue;
-        if ($m === 'POST') {
+        if ($m === 'POST' && $f !== 'x_github') {
             // Con un envío mayor de lo que admite el servidor, PHP deja $_POST vacío
             if (!$_POST && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) { pagina('error', ['titulo' => 'Las fotos pesan demasiado', 'texto' => 'Vuelve atrás y prueba con menos fotos o con una más pequeña.'], 413); return; }
             exigir_firma();
@@ -101,14 +110,18 @@ function despachar(): void
 register_shutdown_function(function (): void {
     if (PHP_SAPI === 'cli') return;
     $correo = !empty($GLOBALS['hay_correo']);
-    if (!$correo && random_int(1, 25) !== 1) return;
+    $visita = $GLOBALS['visita'] ?? null;
+    $turno = random_int(1, 25) === 1;
+    if (!$correo && !$visita && !$turno) return;
     ignore_user_abort(true);
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
     if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
     elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
     try {
+        if ($visita) contar_visita($visita);
+        if (!empty($GLOBALS['recontar'])) recontar_personas();
         if ($correo) vaciar_cola(5);
         // Si la tarea programada no está puesta, el mantenimiento se hace de vez en cuando desde aquí
-        elseif (strtotime(ajuste('tarea_ultima', '2000-01-01')) < time() - 7200) tareas();
+        elseif ($turno) strtotime(ajuste('tarea_ultima', '2000-01-01')) < time() - 7200 ? tareas() : vaciar_cola(5);
     } catch (Throwable $e) { error_log('Cierre: ' . $e->getMessage()); }
 });

@@ -1,6 +1,7 @@
+AddType image/webp .webp
 # Aquí solo hay fotos: nunca se ejecuta nada
 Options -Indexes -ExecCGI
-<FilesMatch "\.(?!jpe?g$)[^.]+$">
+<FilesMatch "\.(?!(?:jpe?g|webp)$)[^.]+$">
   Require all denied
 </FilesMatch>
 <IfModule mod_headers.c>

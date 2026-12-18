@@ -92,7 +92,7 @@ function difundir(array $a): void
     foreach (filas("SELECT * FROM alertas WHERE confirmada = 1 AND (especie = '' OR especie IS NULL OR especie = ?) AND $c", [$a['especie'], ...$p]) as $s) {
         $k = distancia((float) $s['lat'], (float) $s['lng'], (float) $a['lat'], (float) $a['lng']);
         if ($k > (int) $s['radio'] || mb_strtolower($s['email']) === $yo) continue;
-        enviar($s['email'], aviso_frase($a), e(aviso_frase($a)), '<p>' . e($a['direccion']) . ', a ' . km($k) . ' de la zona que vigilas.</p><p>' . parrafos(mb_substr((string) $a['descripcion'], 0, 400)) . '</p><p style="font-size:14px;color:#7a6a5c">¿No quieres más avisos? <a href="' . e(url_abs('/alertas/baja/' . $s['ficha'])) . '">Darme de baja</a></p>', ['Ver el aviso', url_abs(aviso_ruta($a))]);
+        enviar($s['email'], aviso_frase($a), e(aviso_frase($a)), '<p>' . e($a['direccion']) . ', a ' . km($k) . ' de la zona que vigilas.</p><p>' . parrafos(mb_substr((string) $a['descripcion'], 0, 400)) . '</p><p style="font-size:14px;color:#7a6a5c">¿No quieres más avisos? <a href="' . e(url_abs('/alertas/baja/' . $s['ficha'])) . '">Darme de baja</a></p>', ['Ver el aviso', url_abs(aviso_ruta($a))], null, 2);
     }
 }
 function borrar_aviso(array $a): void

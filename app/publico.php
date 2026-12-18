@@ -31,7 +31,8 @@ function p_publicar_elegir(): void { pagina('publicar_elegir', ['titulo' => 'Pub
 function p_publicar(array $x, array $errores = []): void
 {
     if (!isset(TIPOS[$x['tipo']])) no_encontrado();
-    pagina('publicar', ['titulo' => TIPOS[$x['tipo']]['accion'], 'tipo' => $x['tipo'], 'errores' => $errores, 'v' => $_POST, 'leaflet' => true, 'sinpie' => true], $errores ? 422 : 200);
+    $v = $_POST ?: datos_recordados() + ['ver_tel' => $x['tipo'] === 'perdido' ? 1 : 0];
+    pagina('publicar', ['titulo' => TIPOS[$x['tipo']]['accion'], 'tipo' => $x['tipo'], 'errores' => $errores, 'v' => $v, 'leaflet' => true, 'sinpie' => true], $errores ? 422 : 200);
 }
 function leer_aviso(string $tipo, array &$errores): array
 {
@@ -65,7 +66,7 @@ function h_publicar(array $x): void
     if (!isset(TIPOS[$tipo])) no_encontrado();
     $err = [];
     $d = leer_aviso($tipo, $err);
-    $hay = count(array_filter((array) ($_FILES['fotos']['error'] ?? []), fn($e) => $e === UPLOAD_ERR_OK));
+    $hay = hay_fotos();
     if (!$hay && $tipo !== 'visto') $err['fotos'] = 'Añade al menos una foto. Es lo que más ayuda.';
     if (!$hay && $tipo === 'visto' && mb_strlen((string) $d['descripcion']) < 12) $err['fotos'] = 'Haz una foto. Si no has podido, describe el animal un poco más abajo.';
     if (empty($_POST['acepto'])) $err['acepto'] = 'Para publicar tienes que aceptar la política de privacidad.';
@@ -77,6 +78,10 @@ function h_publicar(array $x): void
     $a['id'] = insertar('avisos', $a);
     foreach (guardar_fotos('fotos', 'aviso', $a['id'], 5) as $m) avisar($m, 'mal');
     if (!$a['descripcion'] && !fotos('aviso', $a['id']) && $tipo === 'visto') { borrar_aviso($a); p_publicar($x, ['fotos' => 'La foto no se puede leer. Prueba con otra.']); return; }
+    if (!$u) {
+        anotar_persona($tipo === 'perdido' ? 'busca' : 'ayuda', $a['email'], $a['tel']);
+        recordar_contacto($a['contacto'], $a['email'], $a['tel'], $a['ver_tel'], $a['id']);
+    }
     if ($a['email']) enviar($a['email'], 'Tu aviso ya está publicado', 'Tu aviso ya está publicado', '<p><strong>' . e(aviso_frase($a)) . '</strong></p><p>Guarda este correo: con el botón de abajo puedes corregir el aviso, añadir fotos o cerrarlo cuando el animal esté en casa. No hace falta contraseña.</p>' . ($tipo === 'perdido' ? '<p>Te escribiremos si alguien lo ve. No pagues nunca por adelantado a quien diga tenerlo: pide antes una foto del momento.</p>' : ''), ['Gestionar mi aviso', url_abs(aviso_gestion($a))]);
     difundir($a);
     ir(aviso_gestion($a) . '?nuevo=1');
@@ -101,7 +106,7 @@ function p_aviso(array $x, array $errores = []): void
     $f = fotos('aviso', (int) $a['id']);
     pagina('aviso', ['titulo' => aviso_frase($a), 'a' => $a, 'fotos' => $f, 'pistas' => pistas((int) $a['id']), 'parecidos' => $a['estado'] === 'activo' ? coincidencias($a, 6) : [],
         'cerca' => refugios_cerca((float) $a['lat'], (float) $a['lng'], 3), 'errores' => $errores, 'leaflet' => true,
-        'og' => ['img' => $f ? url_abs('uploads/' . $f[0]['archivo']) : null, 'desc' => trim($a['direccion'] . ', ' . fecha($a['fecha']) . '. ' . mb_substr((string) $a['descripcion'], 0, 160))]], $errores ? 422 : 200);
+        'og' => ['img' => foto_compartir($f[0]['archivo'] ?? null), 'desc' => trim($a['direccion'] . ', ' . fecha($a['fecha']) . '. ' . mb_substr((string) $a['descripcion'], 0, 160))]], $errores ? 422 : 200);
 }
 function p_cartel(array $x): void
 {
@@ -125,6 +130,10 @@ function h_pista(array $x): void
     $id = insertar('avistamientos', $v);
     foreach (guardar_fotos('fotos', 'pista', $id, 3) as $m) avisar($m, 'mal');
     actualizar('avisos', (int) $a['id'], ['renovado' => ahora()]);
+    $c = (string) $v['contacto'];
+    [$ce, $ct] = [correo_valido($c) ? mb_strtolower($c) : null, telefono($c) ?: null];
+    anotar_persona('escribe', $ce, $ct);
+    if ($ce || $ct) recordar_contacto($v['nombre'], $ce, $ct);
     if ($a['email']) enviar($a['email'], 'Han visto a ' . ($a['nombre'] ?: 'tu mascota'), '¡Alguien lo ha visto!', '<p><strong>' . e($v['direccion']) . '</strong><br>' . fecha($v['fecha'], true) . '</p>' . ($v['comentario'] ? '<p>' . parrafos($v['comentario']) . '</p>' : '') . ($v['nombre'] || $v['contacto'] ? '<p>Lo ha visto: ' . e(trim($v['nombre'] . ' ' . $v['contacto'])) . '</p>' : ''), ['Ver el mapa y la foto', url_abs(aviso_ruta($a) . '#pistas')], correo_valido((string) $v['contacto']) ? $v['contacto'] : null);
     avisar('Gracias. La familia ya ha recibido tu pista.');
     ir(aviso_ruta($a) . '#pistas');
@@ -141,6 +150,8 @@ function recibir_mensaje(string $de, int $id, ?int $refugio): array
     if (!$err && !permitido('mensaje', 10, 3600)) $err['general'] = 'Has enviado muchos mensajes seguidos. Espera un rato.';
     if (!$err && !parece_robot()) {
         insertar('mensajes', $m + ['de' => $de, 'de_id' => $id, 'refugio_id' => $refugio, 'ip' => ip_anonima(), 'creado' => ahora()]);
+        anotar_persona('escribe', $m['email'], $m['tel']);
+        recordar_contacto($m['nombre'], $m['email'], $m['tel']);
     }
     return [$err, $m];
 }
@@ -185,6 +196,7 @@ function aviso_propio(array $x): array
 function p_gestionar(array $x, array $errores = []): void
 {
     $a = aviso_propio($x);
+    if (yo() && !in_array((int) $a['id'], (array) (yo()['a'] ?? []), true)) recordarme(['a' => [...(array) (yo()['a'] ?? []), (int) $a['id']]]);
     pagina('gestionar', ['titulo' => 'Mi aviso', 'a' => $a, 'nuevo' => isset($_GET['nuevo']), 'fotos' => fotos('aviso', (int) $a['id']), 'pistas' => pistas((int) $a['id']), 'errores' => $errores,
         'mensajes' => filas("SELECT * FROM mensajes WHERE de = 'aviso' AND de_id = ? ORDER BY id DESC", [$a['id']]), 'parecidos' => $a['estado'] === 'activo' ? coincidencias($a, 6) : [],
         'cerca' => refugios_cerca((float) $a['lat'], (float) $a['lng'], 3), 'leaflet' => true, 'noindex' => true, 'v' => $errores ? $_POST : $a], $errores ? 422 : 200);
@@ -213,7 +225,40 @@ function h_gestionar(array $x): void
     }
     ir(aviso_gestion($a));
 }
-function p_mis_avisos(): void { pagina('mis_avisos', ['titulo' => 'Mis avisos', 'noindex' => true]); }
+function p_mis_avisos(): void
+{
+    $ids = array_map('intval', (array) (yo()['a'] ?? []));
+    pagina('mis_avisos', ['titulo' => 'Mis avisos', 'noindex' => true, 'yo' => yo(), 'lista' => $ids ? con_portada(filas('SELECT * FROM avisos WHERE id IN (' . implode(',', $ids) . ') ORDER BY id DESC'), 'aviso') : []]);
+}
+/** Botón «Sí, recordar mis datos» de la página de un aviso recién publicado. */
+function h_recordarme(): void
+{
+    $a = aviso_por_codigo(campo('c', 12));
+    if (!$a || !hash_equals($a['ficha'], campo('f', 64))) no_encontrado();
+    recordarme(['n' => $a['contacto'], 'e' => $a['email'], 't' => $a['tel'], 'v' => (int) $a['ver_tel'], 'a' => [...(array) (yo()['a'] ?? []), (int) $a['id']]]);
+    avisar('Hecho. La próxima vez tus datos ya estarán puestos.');
+    ir(aviso_gestion($a) . '?nuevo=1');
+}
+function h_olvidarme(): void
+{
+    olvidarme();
+    if (isset($_SERVER['HTTP_X_ENVIO'])) json(['ok' => true]);
+    avisar('Hemos olvidado tus datos en este aparato.');
+    ir('/mis-avisos');
+}
+
+// ---------- La app ----------
+const TIENDAS = ['ios' => ['App Store', 'app_ios', 'iPhone'], 'android' => ['Google Play', 'app_android', 'Android']];
+function app_publicada(): bool { return ajuste('app_ios') !== '' || ajuste('app_android') !== ''; }
+function p_app(): void { pagina('app', ['titulo' => 'La app de Patitas a Casa', 'tienda' => null]); }
+/** Enlace propio de cada tienda: cuando la app esté publicada y su dirección puesta en Ajustes, lleva directamente a ella. */
+function p_tienda(array $x): void
+{
+    $t = TIENDAS[$x['tienda']] ?? no_encontrado();
+    if (es_navegador() && (usuario()['rol'] ?? '') !== 'admin') sumar_conteo('tienda', $t[0]);
+    if (ajuste($t[1]) !== '') ir(ajuste($t[1]));
+    pagina('app', ['titulo' => 'La app llega muy pronto', 'tienda' => $x['tienda'], 'noindex' => true]);
+}
 
 // ---------- Refugios y adopción ----------
 function p_refugios(): void
@@ -244,7 +289,7 @@ function p_adopcion(array $x, array $errores = []): void
     $r = fila('SELECT * FROM refugios WHERE id = ?', [$a['refugio_id']]);
     if (!$errores) ejecutar('UPDATE adopciones SET visitas = visitas + 1 WHERE id = ?', [$a['id']]);
     $f = fotos('adopcion', (int) $a['id']);
-    pagina('adopcion', ['titulo' => "$a[nombre] busca casa", 'a' => $a, 'r' => $r, 'fotos' => $f, 'errores' => $errores, 'og' => ['img' => $f ? url_abs('uploads/' . $f[0]['archivo']) : null, 'desc' => ESPECIES[$a['especie']] . ' en adopción en ' . $r['nombre'] . ($r['municipio'] ? ", $r[municipio]" : '')]], $errores ? 422 : 200);
+    pagina('adopcion', ['titulo' => "$a[nombre] busca casa", 'a' => $a, 'r' => $r, 'fotos' => $f, 'errores' => $errores, 'og' => ['img' => foto_compartir($f[0]['archivo'] ?? null), 'desc' => ESPECIES[$a['especie']] . ' en adopción en ' . $r['nombre'] . ($r['municipio'] ? ", $r[municipio]" : '')]], $errores ? 422 : 200);
 }
 function h_contacto_adopcion(array $x): void
 {
@@ -258,7 +303,7 @@ function h_contacto_adopcion(array $x): void
 }
 
 // ---------- Alertas por zona ----------
-function p_alertas(array $x = [], array $errores = []): void { pagina('alertas', ['titulo' => 'Avísame si pasa algo cerca', 'errores' => $errores, 'v' => $_POST, 'leaflet' => true], $errores ? 422 : 200); }
+function p_alertas(array $x = [], array $errores = []): void { pagina('alertas', ['titulo' => 'Avísame si pasa algo cerca', 'errores' => $errores, 'v' => $_POST ?: datos_recordados(), 'leaflet' => true], $errores ? 422 : 200); }
 function h_alertas(): void
 {
     $err = []; $lat = coordenada('lat'); $lng = coordenada('lng'); $c = mb_strtolower(campo('email', 160));
@@ -277,6 +322,7 @@ function h_alertas(): void
 function h_alerta_confirmar(array $x): void
 {
     $a = fila('SELECT * FROM alertas WHERE ficha = ?', [$x['f']]) ?? no_encontrado();
+    if (!$a['confirmada']) anotar_persona('alerta', $a['email'], null);
     actualizar('alertas', (int) $a['id'], ['confirmada' => 1]);
     pagina('mensaje', ['titulo' => 'Alerta activada', 'texto' => "Te escribiremos cuando haya un aviso a menos de $a[radio] km de $a[direccion].", 'noindex' => true]);
 }
@@ -314,6 +360,7 @@ function h_solicitud(): void
 }
 
 // ---------- Servicios para el navegador ----------
+function api_ip(): void { json(['ip' => ip(), 'directa' => $_SERVER['REMOTE_ADDR'] ?? '', 'exec' => function_exists('exec'), 'webp' => admite_webp(), 'php' => PHP_VERSION, 'bd' => es_sqlite(bd()) ? 'sqlite' : 'mysql']); }
 function api_calles(): void
 {
     if (!permitido('calles', 400, 600)) json(['error' => 'Demasiadas búsquedas seguidas'], 429);
@@ -349,5 +396,35 @@ function x_mapa_web(): void
     foreach (filas("SELECT codigo, actualizado FROM adopciones WHERE estado = 'disponible' LIMIT 2000") as $a) echo '<url><loc>' . e(url_abs("/adoptar/$a[codigo]")) . '</loc><lastmod>' . substr($a['actualizado'], 0, 10) . '</lastmod></url>';
     foreach (filas('SELECT slug FROM refugios WHERE activo = 1') as $r) echo '<url><loc>' . e(url_abs("/refugio/$r[slug]")) . '</loc></url>';
     echo '</urlset>';
+}
+/** Recibe una foto mientras se rellena el formulario. Se queda sin dueño hasta que se publica; si no, se borra en un día. */
+function api_foto(): void
+{
+    if (!permitido('foto', 60, 3600)) json(['error' => 'Has subido muchas fotos seguidas. Espera un rato.'], 429);
+    $f = $_FILES['foto'] ?? null;
+    if (!$f || is_array($f['error']) || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name']) || $f['size'] > 15 * 1048576) json(['error' => 'La foto no ha llegado bien.'], 422);
+    $p = procesar_foto($f['tmp_name']);
+    if (!$p) json(['error' => 'Esta foto no se puede leer.'], 422);
+    json(['f' => firma_foto(insertar('fotos', ['de' => 'temporal', 'de_id' => time(), 'archivo' => $p[0], 'ancho' => $p[1], 'alto' => $p[2], 'orden' => 0]))]);
+}
+function x_foto_compartir(array $x): void
+{
+    $f = fila("SELECT archivo FROM fotos WHERE de <> 'temporal' AND archivo IN (?, ?)", ["$x[n].webp", "$x[n].jpg"]) ?? no_encontrado();
+    $o = carpeta_fotos() . '/' . $f['archivo'];
+    $c = carpeta_fotos() . "/$x[n]_c.jpg";
+    if (str_ends_with($o, '.jpg')) $c = $o;
+    elseif (!is_file($c)) { $i = is_file($o) ? @imagecreatefromwebp($o) : false; if (!$i) no_encontrado(); imagejpeg(reducir($i, 1000), $c, 76); }
+    header('Content-Type: image/jpeg'); header('Cache-Control: public, max-age=2592000'); header('Content-Length: ' . filesize($c));
+    readfile($c);
+}
+/** GitHub avisa aquí cuando hay cambios. No se usa nada de lo que envía: solo se pide actualizar desde el repositorio propio. */
+function x_github(): void
+{
+    $m = ALMACEN . '/aviso-github';
+    if (is_file($m) && time() - filemtime($m) < 10) json(['ok' => true, 'espera' => true]);
+    @touch($m);
+    $puede = function_exists('exec');
+    if ($puede) @exec('nohup /bin/bash ' . escapeshellarg(RAIZ . '/bin/actualizar.sh') . ' >/dev/null 2>&1 &');
+    json(['ok' => $puede]);
 }
 function x_robots(): void { header('Content-Type: text/plain'); echo "User-agent: *\nDisallow: " . url('/panel') . "\nDisallow: " . url('/admin') . "\nDisallow: " . url('/gestionar') . "\nSitemap: " . url_abs('/sitemap.xml') . "\n"; }

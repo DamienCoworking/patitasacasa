@@ -40,6 +40,7 @@ function h_entrar(): void
     $u = fila('SELECT * FROM usuarios WHERE email = ? AND activo = 1', [mb_strtolower(campo('email', 160))]);
     $ok = password_verify((string) ($_POST['clave'] ?? ''), $u['clave'] ?? '$2y$10$abcdefghijklmnopqrstuuWv0WbY1XcT2rH0oT1kZb1mQeZb1mQeZ');
     if (!$u || !$ok) { p_entrar([], ['general' => 'El correo o la contraseña no son correctos.']); return; }
+    sesion();
     $volver = $_SESSION['volver'] ?? null;
     entrar($u); unset($_SESSION['volver']);
     ir($volver && preg_match('~^/(panel|admin)~', $volver) ? $volver : ($u['rol'] === 'admin' ? '/admin' : '/panel'));
@@ -113,7 +114,7 @@ function h_animal(array $x): void
     $err = [];
     if ($d['nombre'] === '') $err['nombre'] = 'Ponle un nombre.';
     if (!$d['especie']) $err['especie'] = 'Elige qué animal es.';
-    $hay = count(array_filter((array) ($_FILES['fotos']['error'] ?? []), fn($e) => $e === UPLOAD_ERR_OK));
+    $hay = hay_fotos();
     if (!$a && !$hay) $err['fotos'] = 'Añade al menos una foto.';
     if ($err) { p_animal($x, $err); return; }
     if ($a) { actualizar('adopciones', (int) $a['id'], $d); $id = (int) $a['id']; }
@@ -155,10 +156,17 @@ function p_admin(): void
     $u = exigir_rol('admin');
     $c = fn(string $s, array $p = []) => (int) valor($s, $p);
     pagina('admin/inicio', ['titulo' => 'Administración', 'noindex' => true, 'u' => $u,
+        'hoy' => $c('SELECT COUNT(*) FROM visitas WHERE dia = ?', [date('Y-m-d')]), 'mes' => $c('SELECT COUNT(DISTINCT huella) FROM visitas WHERE dia >= ?', [date('Y-m-01')]), 'personas' => $c('SELECT COUNT(*) FROM personas'),
         'n' => ['Avisos activos' => $c("SELECT COUNT(*) FROM avisos WHERE estado = 'activo'"), 'Publicados en 7 días' => $c('SELECT COUNT(*) FROM avisos WHERE creado > ?', [ahora('-7 days')]), 'Ya en casa' => $c("SELECT COUNT(*) FROM avisos WHERE estado = 'reunido'"), 'En adopción' => $c("SELECT COUNT(*) FROM adopciones WHERE estado = 'disponible'"), 'Alertas activas' => $c('SELECT COUNT(*) FROM alertas WHERE confirmada = 1'), 'Correos sin enviar' => $c("SELECT COUNT(*) FROM correos WHERE estado IN ('cola', 'fallido')")],
         'solicitudes' => filas("SELECT * FROM solicitudes WHERE estado = 'pendiente' ORDER BY id DESC"),
         'denuncias' => filas("SELECT d.*, a.codigo, a.estado AS aestado FROM denuncias d LEFT JOIN avisos a ON d.de = 'aviso' AND a.id = d.de_id WHERE d.resuelta = 0 ORDER BY d.id DESC LIMIT 100"),
         'usuarios' => filas('SELECT u.*, r.nombre AS refugio FROM usuarios u LEFT JOIN refugios r ON r.id = u.refugio_id ORDER BY u.rol, u.email')]);
+}
+function p_admin_visitas(): void
+{
+    exigir_rol('admin');
+    $d = (int) opcion('dias', ['7' => 1, '30' => 1, '90' => 1, '365' => 1], '30', $_GET);
+    pagina('admin/visitas', ['titulo' => 'Visitas y usuarios', 'noindex' => true, 'dias' => $d, 'x' => estadisticas($d)]);
 }
 function p_admin_avisos(): void
 {
@@ -227,6 +235,7 @@ function dar_acceso(string $email, ?string $nombre, int $rid, string $entidad): 
     if ($u && $u['rol'] === 'admin') return;
     if ($u) { actualizar('usuarios', (int) $u['id'], ['refugio_id' => $rid, 'activo' => 1]); $id = (int) $u['id']; }
     else $id = insertar('usuarios', ['email' => $email, 'nombre' => $nombre, 'rol' => 'refugio', 'refugio_id' => $rid, 'creado' => ahora()]);
+    anotar_persona('refugio', $email, null);
     enviar($email, 'Ya podéis entrar en Patitas a Casa', 'Bienvenidos, ' . e($entidad), '<p>Ya podéis publicar animales en adopción, registrar los que entran en el refugio y corregir vuestros datos. Para empezar, crea tu contraseña. El enlace sirve durante siete días.</p>', ['Crear mi contraseña', crear_enlace_clave($id)]);
 }
 function h_admin_usuario(): void
@@ -250,7 +259,8 @@ function h_admin_ajustes(): void
         $ok = mandar($u['email'], 'Prueba de correo', vista('correo', ['titulo' => 'El correo funciona', 'html' => '<p>Si lees esto, Patitas a Casa puede enviar avisos.</p>', 'boton' => null]), null);
         avisar($ok ? "Correo de prueba enviado a $u[email]. Si no llega, mira en el correo no deseado." : 'El servidor no ha podido enviar el correo. Revisa los datos.', $ok ? 'bien' : 'mal'); ir('/admin/ajustes');
     }
-    foreach (['titular', 'titular_nif', 'titular_direccion', 'contacto', 'correo_de', 'smtp_servidor', 'smtp_puerto', 'smtp_usuario'] as $k) guardar_ajuste($k, campo($k, 200));
+    foreach (['titular', 'titular_nif', 'titular_direccion', 'contacto', 'correo_de', 'smtp_servidor', 'smtp_puerto', 'smtp_usuario', 'correos_hora'] as $k) guardar_ajuste($k, campo($k, 200));
+    foreach (['app_ios', 'app_android'] as $k) { $v = campo($k, 200); guardar_ajuste($k, web_valida($v)); }
     if (($_POST['smtp_clave'] ?? '') !== '') guardar_ajuste('smtp_clave', cifrar((string) $_POST['smtp_clave']));
     guardar_ajuste('url', rtrim(url_abs('/'), '/'));
     avisar('Ajustes guardados.'); ir('/admin/ajustes');

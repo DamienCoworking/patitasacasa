@@ -2,14 +2,18 @@
 declare(strict_types=1);
 
 const FOTO_MAX = 1400;
-const FOTO_MINI = 640;
+const FOTO_MINI = 560;
 
 function carpeta_fotos(): string { return PUBLICO . '/uploads'; }
 function foto_url(?string $archivo, bool $mini = false): string
 {
     if (!$archivo) return recurso('img/sin-foto.svg');
-    return url('uploads/' . ($mini ? str_replace('.jpg', '_m.jpg', $archivo) : $archivo));
+    return url('uploads/' . ($mini ? version_foto($archivo, '_m') : $archivo));
 }
+function version_foto(string $archivo, string $sufijo): string { return preg_replace('/\.(jpg|webp)$/', "$sufijo.$1", $archivo) ?? $archivo; }
+function admite_webp(): bool { return function_exists('imagewebp') && function_exists('imagecreatefromwebp'); }
+/** WhatsApp y Facebook prefieren JPG: la versión para compartir se crea la primera vez que la piden. */
+function foto_compartir(?string $archivo): ?string { return $archivo ? url_abs('compartir/' . preg_replace('/\.\w+$/', '', $archivo) . '.jpg') : null; }
 function fotos(string $de, int $id): array { return filas('SELECT * FROM fotos WHERE de = ? AND de_id = ? ORDER BY orden, id', [$de, $id]); }
 /** Añade «foto» (la primera) a cada elemento de una lista sin hacer una consulta por fila. */
 function con_portada(array $lista, string $de): array
@@ -26,9 +30,14 @@ function con_portada(array $lista, string $de): array
 function guardar_fotos(string $campo, string $de, int $id, int $max): array
 {
     $errores = [];
+    $hay = (int) valor('SELECT COUNT(*) FROM fotos WHERE de = ? AND de_id = ?', [$de, $id]);
+    // Las que ya se subieron mientras se rellenaba el formulario solo hay que asignarlas
+    foreach (fotos_subidas() as $f) {
+        if ($hay >= $max) { borrar_foto($f); continue; }
+        actualizar('fotos', (int) $f['id'], ['de' => $de, 'de_id' => $id, 'orden' => $hay++]);
+    }
     $s = $_FILES[$campo] ?? null;
     if (!$s || !is_array($s['name'])) return $errores;
-    $hay = (int) valor('SELECT COUNT(*) FROM fotos WHERE de = ? AND de_id = ?', [$de, $id]);
     foreach ($s['tmp_name'] as $i => $tmp) {
         if ($s['error'][$i] === UPLOAD_ERR_NO_FILE) continue;
         if ($hay >= $max) { $errores[] = "Máximo $max fotos."; break; }
@@ -39,6 +48,18 @@ function guardar_fotos(string $campo, string $de, int $id, int $max): array
     }
     return $errores;
 }
+function firma_foto(int $id): string { return $id . '.' . substr(hash_hmac('sha256', "foto|$id", (string) config('secreto')), 0, 24); }
+/** Fotos subidas por adelantado que vienen en el formulario, comprobando su firma. */
+function fotos_subidas(): array
+{
+    $r = [];
+    foreach (array_slice((array) ($_POST['subidas'] ?? []), 0, 12) as $x) {
+        $id = is_string($x) && ctype_digit($n = strstr($x, '.', true) ?: '') ? (int) $n : 0; // nunca (int) del texto entero: «12.3e4…» se leería como exponente
+        if ($id && hash_equals(firma_foto($id), $x) && ($f = fila("SELECT * FROM fotos WHERE id = ? AND de = 'temporal'", [$id]))) $r[] = $f;
+    }
+    return $r;
+}
+function hay_fotos(): bool { return (bool) array_filter((array) ($_FILES['fotos']['error'] ?? []), fn($e) => $e === UPLOAD_ERR_OK) || fotos_subidas(); }
 function procesar_foto(string $tmp): ?array
 {
     $i = @getimagesize($tmp);
@@ -55,10 +76,12 @@ function procesar_foto(string $tmp): ?array
         $g = [3 => 180, 6 => -90, 8 => 90][(int) ((@exif_read_data($tmp) ?: [])['Orientation'] ?? 1)] ?? 0;
         if ($g) $im = imagerotate($im, $g, 0);
     }
-    $n = date('ym') . '-' . bin2hex(random_bytes(9)) . '.jpg';
+    $webp = admite_webp();
+    $n = date('ym') . '-' . bin2hex(random_bytes(9)) . ($webp ? '.webp' : '.jpg');
+    $guardar = fn(GdImage $i, string $a, int $q) => $webp ? imagewebp($i, carpeta_fotos() . "/$a", $q) : imagejpeg($i, carpeta_fotos() . "/$a", $q + 4);
     $g = reducir($im, FOTO_MAX);
-    if (!imagejpeg($g, carpeta_fotos() . '/' . $n, 82)) return null;
-    imagejpeg(reducir($im, FOTO_MINI), carpeta_fotos() . '/' . str_replace('.jpg', '_m.jpg', $n), 78);
+    if (!$guardar($g, $n, 78)) return null;
+    $guardar(reducir($g, FOTO_MINI), version_foto($n, '_m'), 72);
     return [$n, imagesx($g), imagesy($g)];
 }
 function reducir(GdImage $im, int $max): GdImage
@@ -74,7 +97,7 @@ function reducir(GdImage $im, int $max): GdImage
 }
 function borrar_foto(array $f): void
 {
-    foreach ([$f['archivo'], str_replace('.jpg', '_m.jpg', $f['archivo'])] as $a) @unlink(carpeta_fotos() . '/' . basename($a));
+    foreach ([$f['archivo'], version_foto($f['archivo'], '_m'), preg_replace('/\.\w+$/', '_c.jpg', $f['archivo'])] as $a) @unlink(carpeta_fotos() . '/' . basename((string) $a));
     ejecutar('DELETE FROM fotos WHERE id = ?', [$f['id']]);
 }
 function borrar_fotos(string $de, int $id): void { foreach (fotos($de, $id) as $f) borrar_foto($f); }

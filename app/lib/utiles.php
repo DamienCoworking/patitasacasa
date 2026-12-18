@@ -66,8 +66,12 @@ function vista(string $__vista, array $__datos = []): string
 function pagina(string $nombre, array $datos = [], int $codigo = 200): void
 {
     http_response_code($codigo);
+    renovar_recuerdo();
+    if ($codigo === 200) $GLOBALS['visita'] = $nombre;
     $contenido = vista($nombre, $datos);
-    echo vista('plantilla', $datos + ['contenido' => $contenido, 'vista' => $nombre]);
+    $html = vista('plantilla', $datos + ['contenido' => $contenido, 'vista' => $nombre]);
+    header('Server-Timing: app;dur=' . round((microtime(true) - $_SERVER['REQUEST_TIME_FLOAT']) * 1000, 1));
+    echo $html;
 }
 function ir(string $ruta): never
 {
@@ -181,7 +185,17 @@ function codigo(int $n = 7): string
     return $s;
 }
 function ficha(): string { return bin2hex(random_bytes(20)); }
-function ip_anonima(): string { return substr(hash_hmac('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? ''), (string) config('secreto')), 0, 32); }
+/** Dirección de quien visita. Si la petición llega por el proxy del propio servidor, se lee la que este apunta. */
+function ip(): string
+{
+    $r = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $local = $r === ($_SERVER['SERVER_ADDR'] ?? '-') || !filter_var($r, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+    if (!$local) return $r;
+    $x = trim((string) ($_SERVER['HTTP_X_REAL_IP'] ?? ''));
+    if ($x === '') { $l = explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '')); $x = trim(end($l)); }
+    return filter_var($x, FILTER_VALIDATE_IP) ? $x : $r;
+}
+function ip_anonima(): string { return substr(hash_hmac('sha256', ip(), (string) config('secreto')), 0, 32); }
 
 /** Devuelve false cuando se supera el máximo de usos en la ventana indicada. */
 function permitido(string $que, int $max, int $segundos): bool
@@ -213,6 +227,7 @@ function cabeceras_seguridad(): void
 {
     header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://www.ign.es; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
     header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, no-cache');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: geolocation=(self), camera=(self), microphone=(), payment=()');
@@ -227,6 +242,7 @@ function icono(string $n): string
         'casa' => '<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5v-6h5v6"/>',
         'mapa' => '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
         'camara' => '<path d="M3.5 8.5A1.5 1.5 0 0 1 5 7h2.5l1.5-2.5h6L16.5 7H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/><circle cx="12" cy="13" r="3.5"/>',
+        'bajar' => '<path d="M12 4v11M7.5 11l4.5 4.5L16.5 11M5 20h14"/>',
         'galeria' => '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.7"/><path d="M4 17l5-4.5 3.5 3L16 12l4.5 4.5"/>',
         'corazon' => '<path d="M12 20S3.5 15 3.5 9A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8.5 2c0 6-8.5 11-8.5 11z"/>',
         'refugio' => '<path d="M3.5 20.5V9h3V6.5h3V9h5V6.5h3V9h3v11.5z"/><path d="M9.5 20.5V16a2.5 2.5 0 0 1 5 0v4.5"/>',

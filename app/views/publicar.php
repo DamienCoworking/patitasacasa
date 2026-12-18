@@ -27,7 +27,8 @@ $intro = ['perdido' => 'Cuanto antes se publique, mejor. Tardas dos minutos.', '
     <?= vista('_texto', ['n' => 'contacto', 'rotulo' => 'Tu nombre', 'v' => $v, 'errores' => $errores, 'atrs' => 'maxlength="90" autocomplete="name"']) ?>
     <?= vista('_texto', ['n' => 'email', 'rotulo' => 'Correo', 'tipo' => 'email', 'v' => $v, 'errores' => $errores, 'ayuda' => 'No se muestra a nadie. Te enviaremos el enlace para cambiar o cerrar el aviso.', 'atrs' => 'maxlength="160" autocomplete="email" inputmode="email"']) ?>
     <?= vista('_texto', ['n' => 'tel', 'rotulo' => 'Teléfono', 'tipo' => 'tel', 'v' => $v, 'errores' => $errores, 'atrs' => 'maxlength="20" autocomplete="tel" inputmode="tel"']) ?>
-    <div class="campo marca-campo"><label><input type="checkbox" name="ver_tel" value="1"<?= !empty($v['ver_tel']) || ($p && !$v) ? ' checked' : '' ?>><span>Mostrar mi teléfono en el aviso para que me llamen</span></label></div>
+    <div class="campo marca-campo"><label><input type="checkbox" name="ver_tel" value="1"<?= !empty($v['ver_tel']) ? ' checked' : '' ?>><span>Mostrar mi teléfono en el aviso para que me llamen</span></label></div>
+    <?= usuario() ? '' : vista('_recordar', compact('v')) ?>
     <?= vista('_acepto', compact('v', 'errores')) ?>
   </section>
   <div class="enviar"><button class="boton grande"><?= $p ? 'Publicar la búsqueda' : 'Publicar el aviso' ?></button></div>

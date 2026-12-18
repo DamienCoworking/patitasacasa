@@ -19,7 +19,7 @@ PHP 8, MySQL (ou SQLite), sans dépendance à installer. Le site public est dans
 | Commande | Rôle |
 |---|---|
 | `bin/instalar.sh` | installe ou met à jour sur cPanel (lancé par `.cpanel.yml`) |
-| `bin/actualizar.sh` | récupère `main` et publie (tâche planifiée, toutes les 5 minutes) |
+| `bin/actualizar.sh` | récupère `main` et publie (dès que GitHub signale un changement sur `/hook/github`, et toutes les 30 minutes par sécurité) |
 | `bin/tareas.php` | e-mails, rappels, expiration des avis |
 
 En local : `php -S localhost:8000 -t public public/index.php`

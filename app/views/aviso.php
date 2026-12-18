@@ -37,12 +37,13 @@ $propio = fn(string $f) => ($errores['form'] ?? '') === $f ? $_POST : [];
 <?php if ($activo && $p): ?>
 <section class="franja" id="pista"><form class="ancho estrecho bloque formulario" method="post" enctype="multipart/form-data" action="<?= url(aviso_ruta($a) . '/pista') ?>" data-formulario novalidate>
   <h2>Lo he visto</h2><p class="entrada">Dinos dónde y cuándo. La familia lo recibe al momento.</p>
-  <?php $ev = $propio('pista'); $er = $ev ? $errores : []; ?><?= vista('_errores', ['errores' => $er]) ?><?= campos_ocultos() ?>
+  <?php $ev = $propio('pista'); $er = $ev ? $errores : []; $ev = $ev ?: array_filter(['contacto' => yo()['t'] ?? yo()['e'] ?? null]); ?><?= vista('_errores', ['errores' => $er]) ?><?= campos_ocultos() ?>
   <?= vista('_fotos', ['errores' => $er, 'max' => 3, 'etiqueta' => 'Foto, si has podido']) ?>
   <?= vista('_lugar', ['v' => $ev, 'errores' => $er, 'etiqueta' => 'Dónde lo has visto']) ?>
   <?= vista('_texto', ['n' => 'fecha', 'rotulo' => 'Día y hora', 'tipo' => 'datetime-local', 'v' => ['fecha' => $ev['fecha'] ?? date('Y-m-d\TH:i')], 'errores' => $er]) ?>
   <?= vista('_texto', ['n' => 'comentario', 'rotulo' => 'Qué hacía y hacia dónde iba', 'area' => 3, 'v' => $ev, 'errores' => $er, 'atrs' => 'maxlength="800"']) ?>
   <?= vista('_texto', ['n' => 'contacto', 'rotulo' => 'Tu teléfono o correo (opcional)', 'ayuda' => 'Solo lo recibe la familia.', 'v' => $ev, 'errores' => $er, 'atrs' => 'maxlength="160"']) ?>
+  <?= vista('_recordar', ['v' => $ev]) ?>
   <div class="enviar"><button class="boton grande">Enviar la pista</button></div>
 </form></section>
 <?php endif ?>

@@ -9,6 +9,7 @@ require RAIZ . '/app/bootstrap.php';
 bd();
 if (in_array('--preparar', $argv, true)) {
     require RAIZ . '/app/privado.php';
+    recontar_personas();
     if (!valor("SELECT COUNT(*) FROM usuarios WHERE rol = 'admin'")) {
         file_put_contents(ALMACEN . '/PRIMER-ACCESO.txt', "Abre esta dirección detrás de tu dominio para crear tu cuenta de administración:\n\n/instalar/" . ficha_instalacion() . "\n");
         @chmod(ALMACEN . '/PRIMER-ACCESO.txt', 0600);

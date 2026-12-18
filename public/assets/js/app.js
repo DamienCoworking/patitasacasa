@@ -126,37 +126,114 @@
     } catch {}
     return null;
   }
-  async function reducir(f) {
+  /** Reduce a 1600 px y comprime en WebP (o JPG si el navegador no sabe): de varios MB a unos 200 KB. */
+  async function reducir(f, webp) {
     try {
-      const u = URL.createObjectURL(f), im = new Image();
-      im.src = u; await im.decode();
-      const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight));
-      const c = el('canvas', { width: Math.round(im.naturalWidth * k), height: Math.round(im.naturalHeight * k) });
-      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(u);
-      const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
-      return b && (b.size < f.size || !/jpe?g$/.test(f.type)) ? new File([b], 'foto.jpg', { type: 'image/jpeg' }) : f;
+      let im;
+      try { im = await createImageBitmap(f, { imageOrientation: 'from-image' }); }
+      catch { const u = URL.createObjectURL(f); im = new Image(); im.src = u; await im.decode(); URL.revokeObjectURL(u); }
+      let w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+      const k = Math.min(1, 1600 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k);
+      const pintar = (o, x, y) => { const c = el('canvas', { width: x, height: y }), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, x, y); g.drawImage(o, 0, 0, x, y); return c; };
+      // A mitades: queda más nítido que de un salto
+      let o = im; while (w > W * 2) { w = Math.round(w / 2); h = Math.round(h / 2); o = pintar(o, w, h); }
+      const c = pintar(o, W, H); im.close?.();
+      const sacar = (t, q) => new Promise((ok) => c.toBlob(ok, t, q));
+      let b = webp ? await sacar('image/webp', 0.8) : null;
+      if (!b || b.type !== 'image/webp') b = await sacar('image/jpeg', 0.82);
+      if (!b || (b.size >= f.size && k === 1 && /jpe?g|webp/.test(f.type))) return f;
+      return new File([b], b.type === 'image/webp' ? 'foto.webp' : 'foto.jpg', { type: b.type });
     } catch { return f; }
   }
+  /** Petición con progreso de subida (fetch no lo da). */
+  const enviar = (url, datos, cabecera, avance) => new Promise((ok, mal) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', url); x.timeout = 120000; x.setRequestHeader(cabecera, '1');
+    x.upload.onprogress = (e) => { if (e.lengthComputable) avance?.(e.loaded / e.total); };
+    x.onload = () => ok({ estado: x.status, tipo: x.getResponseHeader('content-type') || '', texto: x.responseText });
+    x.onerror = x.ontimeout = () => mal(new Error('red'));
+    x.send(datos);
+  });
+  /** La muralla que se va levantando con el perro encima. */
+  const muralla = (caja) => {
+    const t = $('[data-carga-texto]', caja), m = $('.muralla', caja), i = $('i', m), perro = $('img', m);
+    return (p, texto, clase = '') => {
+      caja.hidden = p === null; if (p === null) return;
+      const n = Math.round(p * 100);
+      i.style.transform = `scaleX(${p})`; perro.style.left = `calc(${n}% - ${(n / 100) * 46}px)`;
+      m.setAttribute('aria-valuenow', n); caja.className = 'carga ' + clase; t.textContent = texto;
+    };
+  };
   function fotos(caja) {
-    const gal = $('[data-galeria]', caja), cam = $('[data-camara]', caja), mini = $('[data-miniaturas]', caja), max = +caja.dataset.max;
-    let l = [];
-    const pintar = () => mini.replaceChildren(...l.map((x, i) => { const b = el('button', { type: 'button', innerHTML: '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>' }); b.setAttribute('aria-label', 'Quitar la foto ' + (i + 1)); b.addEventListener('click', () => { URL.revokeObjectURL(x.u); l.splice(i, 1); sincronizar(); }); return el('figure', {}, el('img', { src: x.u, alt: 'Foto ' + (i + 1) }), b); }));
-    const sincronizar = () => { const t = new DataTransfer(); l.forEach((x) => t.items.add(x.f)); gal.files = t.files; pintar(); };
+    const gal = $('[data-galeria]', caja), cam = $('[data-camara]', caja), mini = $('[data-miniaturas]', caja), max = +caja.dataset.max, webp = 'webp' in caja.dataset;
+    const barra = muralla($('[data-carga]', caja));
+    let l = [], activas = 0, esperando = [];
+    const total = () => (l.length ? l.reduce((s, x) => s + (x.estado === 'lista' || x.estado === 'fallo' ? 1 : x.p * 0.94), 0) / l.length : 1);
+    const acabada = () => l.every((x) => x.estado === 'lista' || x.estado === 'fallo');
+    const resumen = () => {
+      const listas = l.filter((x) => x.estado === 'lista').length, mal = l.filter((x) => x.estado === 'fallo').length, n = l.length;
+      if (!n) barra(null);
+      else if (!acabada()) barra(total(), l.some((x) => x.estado === 'subiendo' || x.estado === 'cola') ? `Subiendo ${n > 1 ? `${Math.min(listas + 1, n)} de ${n} fotos` : 'la foto'}, ${Math.round(total() * 100)} %` : 'Preparando la foto…', 'anda');
+      else if (mal) barra(1, mal === 1 ? 'Una foto no se ha subido. Toca «Reintentar» o publica igualmente: la enviaremos con el aviso.' : `${mal} fotos no se han subido. Toca «Reintentar» o publica igualmente: las enviaremos con el aviso.`, 'mal');
+      else barra(1, n === 1 ? 'Foto lista' : `${n} fotos listas`, 'bien');
+      caja.progreso?.(total());
+      if (acabada()) { esperando.forEach((f) => f()); esperando = []; }
+    };
+    const pintar = () => {
+      mini.replaceChildren(...l.map((x, i) => {
+        const quitar = el('button', { type: 'button', innerHTML: '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>' });
+        quitar.setAttribute('aria-label', 'Quitar la foto ' + (i + 1));
+        quitar.addEventListener('click', () => { x.quitada = true; URL.revokeObjectURL(x.u); l = l.filter((y) => y !== x); sincronizar(); });
+        const f = el('figure', { className: 'f-' + x.estado }, el('img', { src: x.u, alt: 'Foto ' + (i + 1) }), el('i', { className: 'velo' }), quitar);
+        x.nodo = f; f.style.setProperty('--p', x.p);
+        if (x.estado === 'fallo') { const r = el('button', { type: 'button', className: 'otra', textContent: 'Reintentar' }); r.addEventListener('click', () => { x.estado = 'cola'; x.veces = 0; x.p = 0; sincronizar(); turno(); }); f.append(r); }
+        if (x.ficha) f.append(el('input', { type: 'hidden', name: 'subidas[]', value: x.ficha }));
+        return f;
+      }));
+    };
+    // En el campo de archivos solo quedan las que no se han podido subir: irán con el formulario
+    const sincronizar = () => { const t = new DataTransfer(); l.forEach((x) => { if (!x.ficha && x.f) t.items.add(x.f); }); gal.files = t.files; pintar(); resumen(); };
+    async function subir(x) {
+      x.estado = 'subiendo'; pintar();
+      const d = new FormData(); d.append('foto', x.f); d.append('_f', caja.dataset.firma);
+      try {
+        const r = await enviar(caja.dataset.subir, d, 'X-Foto', (p) => { x.p = p; x.nodo?.style.setProperty('--p', p); resumen(); });
+        const j = JSON.parse(r.texto);
+        if (!j.f) { const e = new Error(j.error || 'Error'); e.fin = r.estado < 500; throw e; }
+        x.ficha = j.f; x.estado = 'lista'; x.p = 1;
+      } catch (e) {
+        x.veces = (x.veces || 0) + 1; x.p = 0;
+        if (e.fin || x.veces > 3) x.estado = 'fallo';
+        else { x.estado = 'cola'; x.luego = Date.now() + 1500 * x.veces ** 2; setTimeout(turno, 1500 * x.veces ** 2 + 20); }
+      }
+    }
+    // De dos en dos, para no saturar ni el móvil ni el servidor
+    function turno() {
+      while (activas < 2) {
+        const x = l.find((y) => y.estado === 'cola' && (y.luego || 0) <= Date.now()); if (!x) break;
+        activas++; subir(x).finally(() => { activas--; if (!x.quitada) sincronizar(); turno(); });
+      }
+    }
     async function sumar(archivos) {
       archivos = [...archivos].filter((f) => /^image\//.test(f.type) || /\.(hei[cf]|jpe?g|png|webp)$/i.test(f.name)).slice(0, max - l.length);
       const form = caja.closest('form'), sitio = form && $('[data-lugar]', form), cuando = form && $('[name=fecha]', form);
-      for (const f of archivos) {
-        const d = await gps(f);
+      caja.classList.remove('con-error'); $(':scope > .error', caja)?.remove();
+      const nuevas = archivos.map((f) => ({ orig: f, f: null, u: URL.createObjectURL(f), estado: 'preparando', p: 0 }));
+      l.push(...nuevas); sincronizar();
+      for (const x of nuevas) {
+        const d = await gps(x.orig);
         if (d && d.lat && sitio && sitio.vacio && sitio.vacio() && dentro(d.lat, d.lng)) sitio.poner(d.lat, d.lng, { mirar: true, zoom: 17 });
         if (d && d.cuando && cuando && !cuando.dataset.tocado && d.cuando <= cuando.value && /\/publicar\/(visto|encontrado)/.test(location.pathname)) cuando.value = d.cuando;
-        const r = await reducir(f); l.push({ f: r, u: URL.createObjectURL(r) });
+        x.f = await reducir(x.orig, webp); x.orig = null;
+        if (x.quitada) continue;
+        const u = x.u; x.u = URL.createObjectURL(x.f); URL.revokeObjectURL(u); x.estado = 'cola'; sincronizar(); turno();
       }
-      caja.classList.remove('con-error'); $(':scope > .error', caja)?.remove(); sincronizar();
     }
     gal.addEventListener('change', () => { const a = [...gal.files]; sumar(a); });
-    cam.addEventListener('change', async () => { await sumar(cam.files); cam.value = ''; });
+    cam.addEventListener('change', async () => { const a = [...cam.files]; cam.value = ''; await sumar(a); });
+    addEventListener('online', () => { l.forEach((x) => { if (x.estado === 'fallo' && x.f) { x.estado = 'cola'; x.veces = 0; } }); sincronizar(); turno(); });
     caja.cuantas = () => l.length;
+    caja.terminar = (avance) => new Promise((ok) => { if (acabada()) return ok(); caja.progreso = avance; esperando.push(() => { caja.progreso = null; ok(); }); avance(total()); });
   }
 
   // ---------- Envío de formularios sin perder las fotos ----------
@@ -171,11 +248,19 @@
       if (sitio && sitio.vacio && sitio.vacio() && !/\/(panel|admin)\//.test(f.action)) malos.push(fallo(sitio, TEXTOS.lugar));
       if (esp && esp.type === 'radio' && !$('[name=especie]:checked', f)) malos.push(fallo(esp.closest('.campo'), TEXTOS.especie));
       if (malos.length) return (malos.sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1)[0]).scrollIntoView({ behavior: 'smooth', block: 'start' });
-      const b = $('.enviar button', f), t = b.innerHTML; b.disabled = true; b.textContent = 'Enviando…';
+      const b = $('.enviar button', f), t = b.innerHTML, panel = f.matches('[enctype]') ? hoja() : null;
+      b.disabled = true; b.textContent = 'Enviando…';
       try {
-        const r = await fetch(f.action, { method: 'POST', body: new FormData(f), headers: { 'X-Envio': '1' } });
-        if ((r.headers.get('content-type') || '').includes('json')) { const j = await r.json(); if (j.ir) { const d = new URL(j.ir, location.href); if (d.pathname === location.pathname && d.search === location.search) { location.hash = d.hash; location.reload(); } else location.href = d.href; return; } }
-        const d = new DOMParser().parseFromString(await r.text(), 'text/html');
+        const cajas = $$('[data-fotos]', f);
+        for (const c of cajas) if (c.terminar) await c.terminar((p) => panel?.(p * 0.9, `Subiendo las fotos, ${Math.round(p * 100)} %`, 'anda'));
+        panel?.(0.92, 'Publicando…', 'anda');
+        const r = await enviar(f.action, new FormData(f), 'X-Envio', (p) => panel?.(0.92 + p * 0.06, 'Publicando…', 'anda'));
+        if (r.tipo.includes('json')) {
+          const j = JSON.parse(r.texto);
+          if (j.ir) { panel?.(1, 'Hecho', 'bien'); const d = new URL(j.ir, location.href); if (d.pathname === location.pathname && d.search === location.search) { location.hash = d.hash; location.reload(); } else location.href = d.href; return; }
+        }
+        panel?.(null);
+        const d = new DOMParser().parseFromString(r.texto, 'text/html');
         const otro = $$('form', d).find((x) => x.getAttribute('action') === f.getAttribute('action')), res = otro && $('[data-errores]', otro);
         if (!res) { document.title = d.title; $('main').replaceWith($('main', d)); scrollTo(0, 0); return; }
         const viejos = $$('.campo', f), nuevos = $$('.campo', otro);
@@ -184,9 +269,16 @@
         if (!primero) { (f.querySelector('h1,h2,.entrada') || f.firstElementChild).after(res); primero = res; }
         const ab = primero.closest('details'); if (ab) ab.open = true;
         primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } catch { const p = el('p', { className: 'error', textContent: 'No hay conexión. No cierres la página y vuelve a tocar el botón cuando tengas cobertura.' }); b.parentNode.append(p); }
+      } catch { panel?.(null); b.parentNode.append(el('p', { className: 'error', textContent: 'No hay conexión. No cierres la página y vuelve a tocar el botón cuando tengas cobertura.' })); }
       b.disabled = false; b.innerHTML = t;
     });
+  }
+  /** Panel con la muralla a pantalla completa mientras se publica. */
+  function hoja() {
+    let h = $('.hoja-carga');
+    if (!h) { h = el('div', { className: 'hoja-carga' }, $('[data-carga]').cloneNode(true)); document.body.append(h); }
+    const pone = muralla($('.carga', h));
+    return (p, t, c) => { h.classList.toggle('ver', p !== null); if (p !== null) pone(p, t, c); };
   }
 
   // ---------- Arranque ----------
@@ -246,12 +338,45 @@
   const g = $('[data-guardar-aviso]');
   if (g) { const a = JSON.parse(g.dataset.guardarAviso); guardado.poner([a, ...guardado.leer().filter((x) => x.c !== a.c)]); }
   const mis = $('[data-mis-avisos]');
-  if (mis) { const l = guardado.leer().filter((a) => /^[a-z0-9]+$/.test(a.c) && /^[a-f0-9]+$/.test(a.f)); if (l.length) mis.replaceChildren(el('ul', { className: 'gestion' }, ...l.map((a) => el('li', {}, el('div', {}, el('strong', { textContent: a.t }), el('span', { className: 'tenue', textContent: `${a.p}, ${a.d || ''}` })), el('a', { className: 'boton chico', href: mis.dataset.ruta + a.c + '/' + a.f, textContent: 'Gestionar' }))))); }
+  if (mis) {
+    const ya = $$('[data-codigo]', mis).map((n) => n.dataset.codigo), ul = $('ul', mis);
+    guardado.leer().filter((a) => /^[a-z0-9]+$/.test(a.c) && /^[a-f0-9]+$/.test(a.f) && !ya.includes(a.c)).forEach((a) => ul.append(el('li', {}, el('div', {}, el('strong', { textContent: a.t }), el('span', { className: 'tenue', textContent: `${a.p}, ${a.d || ''}` })), el('a', { className: 'boton chico', href: mis.dataset.ruta + a.c + '/' + a.f, textContent: 'Gestionar' }))));
+    $('[data-vacio]', mis).hidden = ul.children.length > 0;
+  }
+  $$('[data-olvidar]').forEach((b) => b.addEventListener('click', async () => {
+    const d = new FormData(); d.append('_f', b.dataset.firma);
+    try { await enviar(b.dataset.olvidar, d, 'X-Envio'); } catch { return; }
+    const f = b.closest('form'); ['contacto', 'nombre', 'email', 'tel'].forEach((n) => { const c = f.elements[n]; if (c && c.type !== 'hidden') c.value = ''; });
+    b.parentNode.textContent = 'Hecho: ya no guardamos tus datos en este aparato.';
+  }));
+
+  // ---------- Aviso de la app en el móvil ----------
+  const bajar = $('[data-bajar]'), instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (bajar && !instalada && matchMedia('(max-width: 899px)').matches) {
+    let hasta = 0; try { hasta = +localStorage.getItem('patitas-app') || 0; } catch {}
+    bajar.hidden = Date.now() < hasta;
+    $('[data-cerrar-bajar]', bajar).addEventListener('click', () => { bajar.hidden = true; try { localStorage.setItem('patitas-app', Date.now() + 30 * 864e5); } catch {} });
+  }
+
+  // ---------- Gráficos de la administración ----------
+  $$('[data-grafico]').forEach((g) => {
+    const c = $('.columnas', g), l = [...c.children], o = $('output', g); let n = -1;
+    const ver = (k) => {
+      l[n]?.classList.remove('activa'); n = k; o.hidden = k < 0; if (k < 0) return;
+      const x = l[k]; x.classList.add('activa'); o.replaceChildren(el('strong', { textContent: x.dataset.v }), el('span', { textContent: x.dataset.t }));
+      const m = g.getBoundingClientRect(), r = x.getBoundingClientRect(), w = o.offsetWidth;
+      o.style.left = Math.max(0, Math.min(m.width - w, r.left - m.left + r.width / 2 - w / 2)) + 'px';
+    };
+    const en = (e) => { const r = c.getBoundingClientRect(); ver(Math.max(0, Math.min(l.length - 1, Math.floor(((e.clientX - r.left) / r.width) * l.length)))); };
+    c.addEventListener('pointermove', en); c.addEventListener('pointerdown', en); c.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') ver(-1); });
+    c.addEventListener('focus', () => { if (n < 0 && c.matches(':focus-visible')) ver(l.length - 1); }); c.addEventListener('blur', () => ver(-1));
+    c.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); ver(Math.max(0, Math.min(l.length - 1, n + d))); } });
+  });
 
   document.addEventListener('click', (e) => { const d = $('.mas[open]'); if (d && !d.contains(e.target)) d.open = false; });
-  let instalar; const bi = $('[data-instalar]');
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalar = e; bi.hidden = false; });
-  const ios = /iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone; if (ios && bi) bi.hidden = false;
-  bi?.addEventListener('click', () => { if (instalar) instalar.prompt(); else alert('Toca el botón Compartir del navegador y elige «Añadir a pantalla de inicio».'); });
+  let instalar; const bi = instalada ? [] : $$('[data-instalar]');
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalar = e; bi.forEach((b) => { b.hidden = false; }); });
+  if (/iphone|ipad/i.test(navigator.userAgent)) bi.forEach((b) => { b.hidden = false; });
+  bi.forEach((b) => b.addEventListener('click', () => { if (instalar) instalar.prompt(); else alert('Toca el botón Compartir del navegador y elige «Añadir a pantalla de inicio».'); }));
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register(BASE + 'sw.js').catch(() => {});
 })();

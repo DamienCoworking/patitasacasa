@@ -2,21 +2,28 @@
 declare(strict_types=1);
 
 /** Deja el correo en la cola. Los urgentes se intentan al terminar la petición; el resto, con la tarea programada. */
-function enviar(string $para, string $asunto, string $titulo, string $html, ?array $boton = null, ?string $responder = null): void
+function enviar(string $para, string $asunto, string $titulo, string $html, ?array $boton = null, ?string $responder = null, int $prioridad = 1): void
 {
     if (!correo_valido($para)) return;
     $cuerpo = vista('correo', compact('titulo', 'html', 'boton'));
-    insertar('correos', ['para' => $para, 'asunto' => mb_substr($asunto, 0, 190), 'html' => $cuerpo, 'responder' => $responder && correo_valido($responder) ? $responder : null, 'creado' => ahora()]);
+    insertar('correos', ['para' => $para, 'asunto' => mb_substr($asunto, 0, 190), 'html' => $cuerpo, 'responder' => $responder && correo_valido($responder) ? $responder : null, 'prioridad' => $prioridad, 'creado' => ahora()]);
     $GLOBALS['hay_correo'] = true;
 }
+/**
+ * El alojamiento admite un número limitado de correos por hora. Los avisos a las familias y los accesos (prioridad 1)
+ * salen primero; las alertas de zona (prioridad 2) dejan siempre sitio libre para ellos y esperan su turno.
+ */
 function vaciar_cola(int $max = 10): int
 {
     $n = 0;
-    foreach (filas("SELECT * FROM correos WHERE estado = 'cola' AND intentos < 5 ORDER BY id LIMIT $max") as $c) {
+    $tope = max(5, (int) (ajuste('correos_hora') ?: 45));
+    $ya = (int) valor('SELECT COUNT(*) FROM correos WHERE enviado > ?', [ahora('-1 hour')]);
+    foreach (filas("SELECT * FROM correos WHERE estado = 'cola' AND intentos < 5 ORDER BY prioridad, id LIMIT $max") as $c) {
+        if ($ya + $n >= ((int) $c['prioridad'] === 1 ? $tope : (int) ($tope * .7))) break;
         // se reserva antes de enviar para que dos procesos no manden el mismo correo
         if (!ejecutar("UPDATE correos SET estado = 'envio', intentos = intentos + 1 WHERE id = ? AND estado = 'cola'", [$c['id']])) continue;
         $ok = mandar($c['para'], $c['asunto'], $c['html'], $c['responder']);
-        ejecutar('UPDATE correos SET estado = ? WHERE id = ?', [$ok ? 'enviado' : ($c['intentos'] >= 4 ? 'fallido' : 'cola'), $c['id']]);
+        ejecutar('UPDATE correos SET estado = ?, enviado = ? WHERE id = ?', [$ok ? 'enviado' : ($c['intentos'] >= 4 ? 'fallido' : 'cola'), ahora(), $c['id']]);
         $n += $ok ? 1 : 0;
     }
     return $n;

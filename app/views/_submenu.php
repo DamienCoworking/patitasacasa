@@ -1,6 +1,6 @@
 <?php
 $a = $u['rol'] === 'admin' && str_starts_with($ruta, '/admin');
-$op = $a ? ['/admin' => 'Resumen', '/admin/avisos' => 'Avisos', '/admin/refugios' => 'Refugios', '/admin/ajustes' => 'Ajustes'] : ['/panel' => 'Animales', '/panel/mensajes' => 'Mensajes', '/panel/ficha' => 'Datos del refugio'];
+$op = $a ? ['/admin' => 'Resumen', '/admin/visitas' => 'Visitas', '/admin/avisos' => 'Avisos', '/admin/refugios' => 'Refugios', '/admin/ajustes' => 'Ajustes'] : ['/panel' => 'Animales', '/panel/mensajes' => 'Mensajes', '/panel/ficha' => 'Datos del refugio'];
 if (!$a && $u['rol'] === 'admin') $op['/admin'] = 'Volver a administración';
 ?>
 <nav class="submenu" aria-label="Gestión"><div class="ancho">

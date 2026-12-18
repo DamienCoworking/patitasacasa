@@ -25,6 +25,7 @@
   <div class="rejilla"><?php foreach ($adopciones as $a) echo vista('_tarjeta_adopcion', ['a' => $a]) ?></div>
 </div></section>
 <?php endif ?>
+<section class="app-bloque"><div class="ancho"><div><h2>Que te avise el móvil</h2><p><?= app_publicada() ? 'Descarga la app y recibe una notificación' : 'Con la app recibirás una notificación' ?> en cuanto alguien vea a tu mascota o se pierda un animal cerca de ti.</p><?= vista('_tiendas', ['claro' => true]) ?></div><?= vista('_movil') ?></div></section>
 <section class="ancho bloque dos">
   <div><h2>¿Has encontrado uno?</h2><p>Cualquier clínica veterinaria puede leerle el microchip. Si no puedes quedártelo, aquí tienes los refugios ordenados por distancia.</p><p class="acciones"><a class="boton" href="<?= url('/refugios') ?>"><?= icono('refugio') ?>Refugios más cercanos</a><a class="boton claro" href="<?= url('/que-hacer') ?>">Qué hacer, paso a paso</a></p></div>
   <div><h2>¿Lleváis un refugio?</h2><p>Publicad vuestros animales en adopción, registrad los que entran y recibid los mensajes en un solo sitio. Es gratis.</p><p class="acciones"><a class="boton claro" href="<?= url('/colaborar') ?>">Pedir acceso</a></p></div>

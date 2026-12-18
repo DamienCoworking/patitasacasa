@@ -3,6 +3,9 @@
 # Lo ejecuta cPanel (Git Version Control > Deploy) y también la tarea programada.
 # Se puede lanzar las veces que haga falta: solo hace lo que falte.
 cd "$(dirname "$0")/.." || exit 1
+# Al lanzarse desde la web faltan estas dos variables
+export HOME="${HOME:-$(getent passwd "$(id -un)" | cut -d: -f6)}"
+export PATH="/usr/local/cpanel/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 RAIZ="$(pwd)"
 mkdir -p storage && chmod 700 storage
 exec >> storage/instalacion.log 2>&1
@@ -64,9 +67,14 @@ if [ -f "$HOME/.ssh/patitas" ]; then
   git config core.sshCommand "ssh -i $HOME/.ssh/patitas -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 fi
 
-# 6. Tareas programadas: actualizar desde GitHub y mantenimiento
-if command -v crontab >/dev/null && ! crontab -l 2>/dev/null | grep -q "$RAIZ/bin/"; then
-  { crontab -l 2>/dev/null; echo "*/5 * * * * /bin/bash $RAIZ/bin/actualizar.sh >/dev/null 2>&1"; echo "*/10 * * * * $PHP $RAIZ/bin/tareas.php >/dev/null 2>&1"; } | crontab - && echo "Tareas programadas puestas"
+# 6. Tareas programadas. El plan pequeño de HostPapa pide 30 minutos como mínimo entre dos pasadas;
+#    las novedades llegan antes porque GitHub avisa a /hook/github en cuanto hay cambios.
+if command -v crontab >/dev/null; then
+  QUIERO="7,37 * * * * /bin/bash $RAIZ/bin/actualizar.sh >/dev/null 2>&1
+17,47 * * * * $PHP $RAIZ/bin/tareas.php >/dev/null 2>&1"
+  if [ "$(crontab -l 2>/dev/null | grep -F "$RAIZ/bin/")" != "$QUIERO" ]; then
+    { crontab -l 2>/dev/null | grep -vF "$RAIZ/bin/"; echo "$QUIERO"; } | crontab - && echo "Tareas programadas puestas"
+  fi
 fi
 
 # 7. Certificado HTTPS: se pide una vez al día mientras el dominio no tenga uno válido

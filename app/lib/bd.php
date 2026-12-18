@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const ESQUEMA = 1;
+const ESQUEMA = 2;
 
 function bd(): PDO
 {
@@ -63,5 +63,7 @@ function migrar(PDO $pdo): void
             $s->execute(array_values($r));
         }
     }
+    foreach (glob(ALMACEN . '/esquema-*') ?: [] as $vieja) @unlink($vieja);
     @touch($marca);
+    $GLOBALS['recontar'] = true; // las personas de antes de existir el contador se añaden al cerrar la petición
 }
