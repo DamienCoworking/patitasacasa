@@ -14,20 +14,21 @@ for v in 84 83 82 81 80; do [ -x "/opt/cpanel/ea-php$v/root/usr/bin/php" ] && { 
 [ -z "$PHP" ] && PHP="$(command -v php)"
 echo "PHP: $PHP ($($PHP -r 'echo PHP_VERSION;' 2>/dev/null))"
 
-# 2. Carpeta pública. storage/destino permite indicar otra.
+# 2. Carpeta pública: la raíz de caceres.app. storage/destino permite indicar otra.
+DOMINIO="caceres.app"
 if [ -s storage/destino ]; then DESTINO="$(cat storage/destino)"
 else
-  DESTINO="$HOME/public_html"
-  # Si ya hay otra web, no se toca: se instala en una subcarpeta
-  if [ ! -f "$DESTINO/.raiz.php" ] && { [ -f "$DESTINO/index.php" ] || [ -f "$DESTINO/wp-config.php" ] || { [ -f "$DESTINO/index.html" ] && ! grep -qiE 'hostpapa|coming soon|default|placeholder' "$DESTINO/index.html"; }; }; then
-    DESTINO="$HOME/public_html/patitas"
-  fi
+  DESTINO="$(uapi --output=json DomainInfo single_domain_data domain=$DOMINIO 2>/dev/null | $PHP -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["result"]["data"]["documentroot"] ?? "";')"
+  [ -z "$DESTINO" ] && DESTINO="$HOME/public_html"
   echo "$DESTINO" > storage/destino
 fi
 echo "Destino: $DESTINO"
 mkdir -p "$DESTINO/uploads" || exit 1
-# Página provisional: se aparta, no se borra
-for f in index.html default.html index.htm default.htm; do [ -f "$DESTINO/$f" ] && mv "$DESTINO/$f" "storage/antes-$f"; done
+# Lo que hubiera antes en la raíz (página provisional u otra web) se aparta, no se borra
+if [ ! -f "$DESTINO/.raiz.php" ]; then
+  mkdir -p storage/antes && for f in index.php .htaccess robots.txt; do [ -f "$DESTINO/$f" ] && cp -p "$DESTINO/$f" "storage/antes/"; done
+fi
+for f in index.html default.html index.htm default.htm; do [ -f "$DESTINO/$f" ] && mkdir -p storage/antes && mv "$DESTINO/$f" "storage/antes/$f-$(date +%s)"; done
 
 # 3. Archivos públicos (las fotos subidas no se tocan)
 if [ -d public ]; then
