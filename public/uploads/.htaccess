@@ -1,0 +1,9 @@
+# Aquí solo hay fotos: nunca se ejecuta nada
+Options -Indexes -ExecCGI
+<FilesMatch "\.(?!jpe?g$)[^.]+$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header set Cache-Control "public, max-age=31536000, immutable"
+  Header set X-Content-Type-Options "nosniff"
+</IfModule>
