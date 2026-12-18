@@ -41,7 +41,6 @@ const RUTAS = [
     'GET /sin-conexion' => 'p_sin_conexion',
     'GET /colaborar' => 'p_solicitud',
     'POST /colaborar' => 'h_solicitud',
-    'GET /api/ip' => 'api_ip',
     'GET /api/calles' => 'api_calles',
     'GET /api/punto' => 'api_punto',
     'GET /api/inversa' => 'api_inversa',

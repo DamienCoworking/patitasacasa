@@ -360,7 +360,6 @@ function h_solicitud(): void
 }
 
 // ---------- Servicios para el navegador ----------
-function api_ip(): void { json(['ip' => ip(), 'directa' => $_SERVER['REMOTE_ADDR'] ?? '', 'exec' => function_exists('exec'), 'webp' => admite_webp(), 'php' => PHP_VERSION, 'bd' => es_sqlite(bd()) ? 'sqlite' : 'mysql']); }
 function api_calles(): void
 {
     if (!permitido('calles', 400, 600)) json(['error' => 'Demasiadas búsquedas seguidas'], 429);
