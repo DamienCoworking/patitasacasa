@@ -351,11 +351,3 @@ function x_mapa_web(): void
     echo '</urlset>';
 }
 function x_robots(): void { header('Content-Type: text/plain'); echo "User-agent: *\nDisallow: " . url('/panel') . "\nDisallow: " . url('/admin') . "\nDisallow: " . url('/gestionar') . "\nSitemap: " . url_abs('/sitemap.xml') . "\n"; }
-/** GitHub avisa aquí al recibir cambios. No ejecuta nada de lo que llega: solo pide actualizar desde el repositorio propio. */
-function x_github(): void
-{
-    @touch(ALMACEN . '/actualizar');
-    $s = RAIZ . '/bin/actualizar.sh';
-    if (function_exists('exec') && !in_array('exec', array_map('trim', explode(',', (string) ini_get('disable_functions'))), true)) @exec('nohup bash ' . escapeshellarg($s) . ' >/dev/null 2>&1 &');
-    json(['ok' => true]);
-}

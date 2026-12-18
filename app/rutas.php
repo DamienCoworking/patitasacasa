@@ -40,7 +40,6 @@ const RUTAS = [
     'GET /manifest.webmanifest' => 'x_manifiesto',
     'GET /sitemap.xml' => 'x_mapa_web',
     'GET /robots.txt' => 'x_robots',
-    'POST /hook/github' => 'x_github',
     // acceso
     'GET /instalar/{f}' => 'p_instalar',
     'POST /instalar/{f}' => 'h_instalar',
@@ -88,7 +87,7 @@ function despachar(): void
         if ($metodo !== $m) continue;
         $re = '~^' . preg_replace('/\\\\\{(\w+)\\\\\}/', '(?<$1>[\w-]{1,64})', preg_quote($p, '~')) . '$~u';
         if (!preg_match($re, $ruta, $x)) continue;
-        if ($m === 'POST' && $f !== 'x_github') {
+        if ($m === 'POST') {
             // Con un envío mayor de lo que admite el servidor, PHP deja $_POST vacío
             if (!$_POST && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) { pagina('error', ['titulo' => 'Las fotos pesan demasiado', 'texto' => 'Vuelve atrás y prueba con menos fotos o con una más pequeña.'], 413); return; }
             exigir_firma();
